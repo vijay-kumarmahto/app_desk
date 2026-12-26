@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory, mkdtemp
 
 
 _MIGRATIONS = Path(__file__).parent / "migrations" / "cache"
-_SCRIPTS = ("001_initial.sql", "002_inventory_indexes.sql")
+_SCRIPTS = ("001_initial.sql", "002_inventory_indexes.sql", "003_inventory_publication.sql")
 _SIDECARS = ("-journal", "-wal", "-shm")
 
 

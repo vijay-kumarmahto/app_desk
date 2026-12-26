@@ -342,3 +342,26 @@ APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY
 ```
 
 Next eligible ID is 17, atomic publication of complete partitions.
+
+## Phase 17 — Atomic inventory publication
+
+**17 / PASS / Development Plan revision 1 (27 December 2026)**
+
+src/appdesk/infrastructure/persistence/projections.py start_scan(db, partition)
+reserves a generation. publish_inventory(db, page) commits only the current
+complete full scan. Failed, partial and filtered scans preserve the baseline.
+sqlite.py applies migrations/cache/003_inventory_publication.sql to retain
+generation and incarnation history across empty results and restarts.
+No live refresh integration yet.
+
+Python 3.14.4 and SQLite 3.46.1 passed 6/6 tests/test_projections.py cases
+including stale resurrection, interrupted writes and a deferred failure at
+COMMIT. tests/test_cache.py verified version 2 generation migration. The
+full GTK and native suite passed 60/60 on Ubuntu 26.04.1.
+
+```bash
+.venv/bin/python -m unittest discover -s tests -p test_projections.py
+APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:26 GTK_A11Y=none GSETTINGS_BACKEND=memory .venv/bin/python -W ignore::DeprecationWarning -m unittest discover -s tests -v
+```
+
+Next eligible ID is 18, cached startup and full inventory refresh.

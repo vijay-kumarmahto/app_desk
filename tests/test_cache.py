@@ -19,7 +19,7 @@ class CacheTest(unittest.TestCase):
     def test_cold_creation_and_reopen(self):
         for _ in range(2):
             with closing(sqlite.open_cache()) as db:
-                self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (2,))
+                self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (3,))
                 self.assertEqual(db.execute("PRAGMA foreign_keys").fetchone(), (1,))
                 self.assertEqual(db.execute("SELECT count(*) FROM installation").fetchone(), (0,))
                 indexes = {r[1] for r in db.execute("PRAGMA index_list(installation)")}
@@ -44,7 +44,7 @@ class CacheTest(unittest.TestCase):
     def test_migration_preserves_rows_and_backup(self):
         self.create_v1()
         with closing(sqlite.open_cache()) as db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (2,))
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (3,))
             self.assertEqual(db.execute("SELECT name, stale FROM installation").fetchone(),
                              ("Editor", 1))
         with closing(sqlite3.connect(self.path.with_suffix(".v1.bak"))) as backup:
@@ -104,3 +104,13 @@ class CacheTest(unittest.TestCase):
                 sqlite.open_cache()
             self.assertEqual(caught.exception.sqlite_errorcode, sqlite3.SQLITE_BUSY)
             self.assertFalse(list(self.path.parent.glob("corrupt-*")))
+
+    def test_v2_migration_preserves_inventory_generation(self):
+        self.create_v1()
+        with patch.object(sqlite, "_SCRIPTS", sqlite._SCRIPTS[:2]):
+            with closing(sqlite.open_cache()) as db:
+                self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (2,))
+        with closing(sqlite.open_cache()) as db:
+            self.assertEqual(db.execute(
+                "SELECT partition, generation, pending, published FROM inventory_scan"
+            ).fetchall(), [("root", 7, 0, 7)])
