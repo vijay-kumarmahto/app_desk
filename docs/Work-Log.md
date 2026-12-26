@@ -185,3 +185,23 @@ APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:17 GTK_A11Y=none GSET
 ```
 
 Next eligible ID is 10, the inventory reader contract and fixture reader.
+
+## Phase 10 — Inventory reader contract
+
+**10 / PASS / Development Plan revision 1 (27 December 2026)**
+
+src/appdesk/application/ports/discovery.py defines InventoryScope and
+InventoryReader.inventory(scope, cursor). application/inventory.py exposes
+read_inventory(reader, scope, *, max_pages=1000). Cursor cycles, exhausted
+budgets, changed snapshots, stale pages and conflicting records produce
+incomplete coverage. Only tests/contracts/test_inventory.py uses a fixture
+reader. No native provider, publication or package changes are enabled.
+
+Python 3.14.4 passed 5/5 contract tests and 25/25 tests with GTK Broadway.
+
+```bash
+.venv/bin/python -m unittest discover -s tests/contracts -v
+APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:17 GTK_A11Y=none GSETTINGS_BACKEND=memory .venv/bin/python -W ignore::DeprecationWarning -m unittest discover -s tests -v
+```
+
+Next eligible ID is 11, reader availability by visible root and operation.
