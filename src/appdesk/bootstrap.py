@@ -15,6 +15,7 @@ def main() -> int:
     if os.geteuid() == 0:
         parser.error("Run AppDesk as a regular user.")
 
+    from .infrastructure.persistence.preferences import Preferences
     from .presentation.main_window import run
 
-    return run()
+    return run(Preferences())

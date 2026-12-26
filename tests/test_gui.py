@@ -14,7 +14,13 @@ class ShellTest(unittest.TestCase):
     def setUp(self):
         from appdesk.presentation.main_window import MainWindow
 
-        self.window = MainWindow(self.app)
+        from appdesk.infrastructure.persistence.preferences import Preferences
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+
+        directory = self.enterContext(TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, XDG_CONFIG_HOME=directory))
+        self.window = MainWindow(self.app, Preferences())
         self.addCleanup(self.window.destroy)
         self.window.present()
 
@@ -85,3 +91,30 @@ class ShellTest(unittest.TestCase):
         self.assertEqual(window.get_focus(), window.settings)
         self.assertEqual(window.search.get_text(), "terminal")
         self.assertEqual(updates.search.call_count, 2)
+
+    def test_theme_survives_reopening(self):
+        from appdesk.infrastructure.persistence.preferences import Preferences
+        from appdesk.presentation.main_window import Adw, MainWindow
+
+        window = self.window
+        window.stack.set_visible_child_name("installed")
+        page = window.stack.get_visible_child()
+        window.search.set_text("editor")
+        window.theme.emit("clicked")
+        style = Adw.StyleManager.get_default()
+        self.assertTrue(style.get_dark())
+        self.assertIs(window.stack.get_visible_child(), page)
+        self.assertEqual(window.search.get_text(), "editor")
+        window.destroy()
+        style.set_color_scheme(Adw.ColorScheme.FORCE_LIGHT)
+        reopened = MainWindow(self.app, Preferences())
+        self.addCleanup(reopened.destroy)
+        reopened.present()
+        self.assertTrue(style.get_dark())
+        reopened.settings.emit("clicked")
+        group = reopened.get_visible_dialog().get_extra_child()
+        row = group.get_row_at_index(0)
+        self.assertTrue(row.get_active())
+        row.set_active(False)
+        self.assertFalse(style.get_dark())
+        self.assertFalse(Preferences().load_dark())

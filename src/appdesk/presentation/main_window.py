@@ -7,6 +7,7 @@ import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gio, GLib, Gtk
+from .settings import ThemeButton
 
 
 PAGES = (
@@ -35,7 +36,7 @@ class ModulePage(Adw.Bin):
 
 
 class MainWindow(Adw.ApplicationWindow):
-    def __init__(self, application):
+    def __init__(self, application, preferences):
         super().__init__(application=application, title="AppDesk",
                          default_width=1100, default_height=700)
         self.stack = Gtk.Stack()
@@ -60,12 +61,14 @@ class MainWindow(Adw.ApplicationWindow):
         self.tabs = Gtk.StackSwitcher(stack=self.stack)
         self.settings = Gtk.Button(icon_name="emblem-system-symbolic",
                                    tooltip_text="Settings", margin_start=12)
-        self.settings.connect("clicked", self._show_settings)
+        self.theme = ThemeButton(preferences)
+        self.settings.connect("clicked", self.theme.show_settings)
         header = Gtk.CenterBox(margin_start=24, margin_end=24, margin_top=10,
                                margin_bottom=10)
         header.set_start_widget(left)
         header.set_center_widget(self.tabs)
         right = Gtk.Box(spacing=10)
+        right.append(self.theme)
         right.append(self.settings)
         right.append(Gtk.WindowControls(side=Gtk.PackType.END))
         header.set_end_widget(right)
@@ -85,7 +88,7 @@ class MainWindow(Adw.ApplicationWindow):
     def _remember_focus(self, *_):
         focus = self.get_focus()
         # Moving through the switcher should preserve the control we left.
-        for key in ("search", "settings", "menu"):
+        for key in ("search", "theme", "settings", "menu"):
             widget = getattr(self, key)
             if focus and (focus == widget or focus.is_ancestor(widget)):
                 self.states[self._active].focus_key = key
@@ -128,18 +131,13 @@ class MainWindow(Adw.ApplicationWindow):
         self._cancel_pending()
         self.stack.get_visible_child().search(self.states[self._active].query)
 
-    def _show_settings(self, button):
-        dialog = Adw.AlertDialog(heading="Settings",
-                                 body="Preferences are unavailable in this build.")
-        dialog.add_response("close", "Close")
-        dialog.present(self)
 
 
-def run() -> int:
+def run(preferences) -> int:
     app = Adw.Application()
 
     def activate(application):
-        window = application.get_active_window() or MainWindow(application)
+        window = application.get_active_window() or MainWindow(application, preferences)
         window.present()
 
     app.connect("activate", activate)

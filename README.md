@@ -68,7 +68,7 @@ If a package version has moved in the Ubuntu archive, install the captured versi
 
 ## Getting Started
 
-Run `appdesk` to open the desktop shell. Search remembers text and focus by tab. Results require future providers. Preferences remain unavailable. Set `APPDESK_GUI_TESTS=1` on a GTK display to include window tests.
+Run `appdesk` to open the desktop shell. Search remembers text and focus by tab. Results require future providers. Toggle dark mode in the header or Settings. AppDesk saves the theme in `$XDG_CONFIG_HOME/appdesk/preferences.json` (default `~/.config/appdesk/preferences.json`). Set `APPDESK_GUI_TESTS=1` on a GTK display to include window tests.
 Use Ubuntu's Python with the Phase 01 runtime, python3-venv, python3-setuptools
 and python3-wheel. System site packages expose the distribution's PyGObject.
 Run from the repository root as a regular user.

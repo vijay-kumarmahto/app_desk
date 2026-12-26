@@ -121,3 +121,24 @@ APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:17 GTK_A11Y=none GSET
 ```
 
 Next eligible ID is 07, theme preferences under XDG config.
+
+## Phase 07 — Theme preferences
+
+**07 / PASS / Development Plan revision 1 (27 December 2026)**
+
+bootstrap.py injects infrastructure/persistence/preferences.py Preferences
+(load_dark, save_dark) into MainWindow. presentation/settings.py applies
+light or dark from the header and Settings without rebuilding the page.
+README.md documents the XDG path. Missing or invalid files default to light.
+An unsuccessful save leaves the session theme active and shows a warning.
+
+tests/test_preferences.py and tests/test_gui.py cover invalid files, XDG,
+reopening and retained search state. Python 3.14.4 on GTK Broadway :17
+passed 10/10 with a nonfatal IBus warning. Two separate bootstrap.main()
+processes using one temporary XDG_CONFIG_HOME also saved and restored dark.
+
+```bash
+APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:17 GTK_A11Y=none GSETTINGS_BACKEND=memory .venv/bin/python -W ignore::DeprecationWarning -m unittest discover -s tests -v
+```
+
+Foundation complete. Next eligible ID is 08, installation identity.
