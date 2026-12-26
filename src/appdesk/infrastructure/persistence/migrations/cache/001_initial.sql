@@ -1,0 +1,20 @@
+CREATE TABLE installation (
+    install_key TEXT PRIMARY KEY NOT NULL,
+    partition TEXT NOT NULL,
+    app_key TEXT,
+    name TEXT NOT NULL,
+    normalized_name TEXT NOT NULL,
+    normalized_native_id TEXT NOT NULL,
+    software_type TEXT NOT NULL,
+    scope TEXT NOT NULL,
+    input_format TEXT,
+    origin TEXT,
+    version TEXT,
+    revision TEXT,
+    state TEXT NOT NULL CHECK (state IN ('installed', 'broken', 'residual')),
+    incarnation INTEGER NOT NULL CHECK (incarnation > 0),
+    verified INTEGER NOT NULL CHECK (verified IN (0, 1)),
+    generation INTEGER NOT NULL CHECK (generation >= 0),
+    observed_at_utc TEXT NOT NULL,
+    stale INTEGER NOT NULL DEFAULT 1 CHECK (stale IN (0, 1))
+) STRICT;

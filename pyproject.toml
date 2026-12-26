@@ -18,3 +18,6 @@ dev = ["graphifyy[watch]"]
 [tool.setuptools.packages.find]
 where = ["src"]
 include = ["appdesk", "appdesk.*"]
+
+[tool.setuptools.package-data]
+"appdesk.infrastructure.persistence" = ["migrations/cache/*.sql"]

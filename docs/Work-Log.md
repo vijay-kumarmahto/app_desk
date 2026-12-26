@@ -317,3 +317,28 @@ APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY
 ```
 
 First real inventory milestone complete. Next eligible ID is 16, XDG cache schema.
+
+## Phase 16 — Versioned inventory cache
+
+**16 / PASS / Development Plan revision 1 (27 December 2026)**
+
+src/appdesk/infrastructure/persistence/sqlite.py open_cache() returns a
+caller-owned SQLite connection at $XDG_CACHE_HOME/appdesk/cache.db
+(default ~/.cache/appdesk/cache.db). migrations/cache/001_initial.sql
+creates installation and 002_inventory_indexes.sql adds lookup indexes.
+Upgrades back up existing versions. Corruption is quarantined separately
+from state. Busy and newer databases are preserved. Startup wiring waits
+for 18. pyproject.toml includes SQL files in the wheel.
+
+Python 3.14.4 and SQLite 3.46.1 passed 9/9 tests/test_cache.py cases in
+isolated XDG roots, including rollback, recovery and unchanged state.
+A temporary wheel install opened schema version 2. GTK and native suite
+passed 53/53 on Ubuntu 26.04.1.
+
+```bash
+.venv/bin/python -m unittest discover -s tests -p test_cache.py
+.venv/bin/python -m pip wheel --no-index --no-deps --no-build-isolation --no-cache-dir -w "$work" .
+APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:26 GTK_A11Y=none GSETTINGS_BACKEND=memory .venv/bin/python -W ignore::DeprecationWarning -m unittest discover -s tests -v
+```
+
+Next eligible ID is 17, atomic publication of complete partitions.
