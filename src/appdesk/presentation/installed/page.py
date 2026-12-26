@@ -67,8 +67,13 @@ class InstalledPage(Adw.Bin):
         for widget in (self.refresh, self.warning, self.status, self.scroller):
             box.append(widget)
         self.set_child(box)
+        self.connect("map", self._first_load)
         self.connect("unrealize", lambda *_: jobs.detach("installed"))
         self._render()
+
+    def _first_load(self, *_):
+        if self.generation == 0:
+            self._refresh()
 
     def _refresh(self, *_):
         service = self.service

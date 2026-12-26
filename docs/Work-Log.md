@@ -292,3 +292,28 @@ APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:17 GTK_A11Y=none GSET
 ```
 
 Next eligible ID is 15, bounded live dpkg inventory and automatic first load.
+
+## Phase 15 — First live dpkg inventory
+
+**15 / PASS / Development Plan revision 1 (27 December 2026)**
+
+src/appdesk/bootstrap.py build_inventory() wires the host system dpkg
+partition to infrastructure/providers/debian/dpkg_inventory.py. DpkgReader
+runs dpkg-query with a fixed database and environment, an 8 second deadline
+and 16 MiB output limit. presentation/installed/page.py starts the first
+read on map. Refresh repeats the read. No package changes or cache writes.
+
+Ubuntu 26.04.1 LTS amd64, Python 3.14.4, dpkg 1.23.7ubuntu1.1.
+tests/test_dpkg_inventory.py passed 6/6 including timeout and output limits.
+The full GTK suite passed 44/44. tests/test_gui.py compared the table against
+/var/lib/dpkg/status with PATH empty. All 2,024 keys and states matched
+(2,011 installed, 13 residual). APT is present on the VM but is not invoked.
+README.md documents native tests. docs/Support-Matrix.md and
+tests/test_support_matrix.py allow only this read-only inventory row.
+
+```bash
+.venv/bin/python -m unittest discover -s tests -p test_dpkg_inventory.py -v
+APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:26 GTK_A11Y=none GSETTINGS_BACKEND=memory .venv/bin/python -W ignore::DeprecationWarning -m unittest discover -s tests -v
+```
+
+First real inventory milestone complete. Next eligible ID is 16, XDG cache schema.

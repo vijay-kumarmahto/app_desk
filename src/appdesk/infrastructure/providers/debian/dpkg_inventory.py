@@ -1,10 +1,17 @@
 """Decode one dpkg-query record at a time without consulting APT."""
 
+import os
+from pathlib import Path
+from selectors import DefaultSelector, EVENT_READ
+import subprocess
+from time import monotonic
 import re
 
 from appdesk.application.ports.discovery import InventoryScope
+from appdesk.domain.evidence import Coverage, ReadPage
 from appdesk.domain.identity import InstallKey
 from appdesk.domain.software import Installation, InstallationState
+from .probe import DPKG_DATABASE, DPKG_QUERY
 
 
 # Package is unqualified, unlike binary:Package. Architecture is part of the key.
@@ -45,3 +52,72 @@ def parse_record(line: str, scope: InventoryScope) -> Installation | None:
         input_format="deb", software_type="System package", scope="system",
         state=kind, verified=True, generation=scope.generation,
     )
+
+
+class DpkgReader:
+    """One bounded native snapshot. No shell, inherited dpkg overrides or APT."""
+
+    def __init__(self, database: Path = DPKG_DATABASE, *, timeout=8, max_bytes=16 * 1024 * 1024):
+        self.database = database
+        self.timeout = timeout
+        self.max_bytes = max_bytes
+
+    def _query(self, deadline):
+        command = [DPKG_QUERY, f"--admindir={self.database}", "-W", "-f=" + QUERY_FORMAT]
+        data = bytearray()
+        with subprocess.Popen(command, env={"LC_ALL": "C"}, stdin=subprocess.DEVNULL,
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
+            try:
+                with DefaultSelector() as selector:
+                    selector.register(proc.stdout, EVENT_READ)
+                    while True:
+                        remaining = deadline - monotonic()
+                        if remaining <= 0 or not selector.select(remaining):
+                            raise TimeoutError
+                        chunk = os.read(proc.stdout.fileno(), 65536)
+                        if not chunk:
+                            break
+                        if len(data) + len(chunk) > self.max_bytes:
+                            raise OverflowError
+                        data.extend(chunk)
+                if proc.wait(timeout=max(0, deadline - monotonic())):
+                    raise RuntimeError("dpkg-query failed")
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+        return data.decode("utf-8")
+
+    def inventory(self, scope: InventoryScope, cursor: str | None) -> ReadPage[Installation]:
+        def failed(reason, coverage=Coverage.INCOMPLETE):
+            return ReadPage(scope.partition, scope.generation, scope.predicate, coverage,
+                            reason=reason)
+
+        if cursor is not None or scope.predicate != "all":
+            return failed("Only a full dpkg read is supported.")
+        deadline = monotonic() + self.timeout
+        status = self.database / "status"
+        try:
+            before = status.stat()
+            output = self._query(deadline)
+            after = status.stat()
+            if (before.st_ino, before.st_mtime_ns) != (after.st_ino, after.st_mtime_ns):
+                return failed("The dpkg database changed during the scan. Refresh to retry.")
+            if output and not output.endswith("\n"):
+                return failed("Truncated dpkg output.")
+            records = []
+            for line in output.splitlines():
+                if monotonic() >= deadline:
+                    raise TimeoutError
+                item = parse_record(line, scope)
+                if item is not None:
+                    records.append(item)
+        except (TimeoutError, subprocess.TimeoutExpired):
+            return failed("The dpkg scan timed out.")
+        except OverflowError:
+            return failed("The dpkg scan exceeded its output limit.")
+        except (PermissionError, FileNotFoundError):
+            return failed("The dpkg database or reader is inaccessible.", Coverage.INACCESSIBLE)
+        except (OSError, RuntimeError, ValueError):
+            return failed("Could not read a complete dpkg inventory.")
+        return ReadPage(scope.partition, scope.generation, scope.predicate, Coverage.COMPLETE,
+                        records=tuple(records))

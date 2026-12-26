@@ -64,11 +64,11 @@ If a package version has moved in the Ubuntu archive, install the captured versi
 
 ## Safety baseline
 
-**All writes start untested and disabled.** At this phase AppDesk has no enabled package mutation path: no install, update, uninstall, cache cleanup, reset, force stop, or file deletion capability. Read-only inventory is introduced later against provider-backed fixtures and real native evidence. Every write remains unavailable until its phase in the [Development Plan](docs/Development-Plan.md) passes and the corresponding support-matrix row is updated; unsupported providers and operations must stay disabled with a reason.
+**All writes start untested and disabled.** At this phase AppDesk has no enabled package mutation path: no install, update, uninstall, cache cleanup, reset, force stop, or file deletion capability. The Installed tab reads the system dpkg database without requiring APT. Every write remains unavailable until its phase in the [Development Plan](docs/Development-Plan.md) passes and the corresponding support-matrix row is updated; unsupported providers and operations must stay disabled with a reason.
 
 ## Getting Started
 
-Run `appdesk` to open the desktop shell. Search remembers text and focus by tab. Results require future providers. Toggle dark mode in the header or Settings. AppDesk saves the theme in `$XDG_CONFIG_HOME/appdesk/preferences.json` (default `~/.config/appdesk/preferences.json`). Set `APPDESK_GUI_TESTS=1` on a GTK display to include window tests.
+Run `appdesk` to open the desktop shell. Search remembers text and focus by tab. Opening Installed automatically reads system packages. Search by package name or select Refresh to scan again. Residual rows represent leftover configuration. Explore and Updates remain unavailable. Toggle dark mode in the header or Settings. AppDesk saves the theme in `$XDG_CONFIG_HOME/appdesk/preferences.json` (default `~/.config/appdesk/preferences.json`). Set `APPDESK_GUI_TESTS=1` on a GTK display to include window tests. Add `APPDESK_NATIVE_TESTS=1` on the reference Ubuntu host to compare the table against `/var/lib/dpkg/status`.
 Use Ubuntu's Python with the Phase 01 runtime, python3-venv, python3-setuptools
 and python3-wheel. System site packages expose the distribution's PyGObject.
 Run from the repository root as a regular user.

@@ -171,7 +171,6 @@ class ShellTest(unittest.TestCase):
 
     def test_installed_inventory_states(self):
         from dataclasses import replace
-        from gi.repository import GLib
         from appdesk.application.capabilities import CapabilityRegistry
         from appdesk.application.inventory import InventoryService
         from appdesk.domain.capabilities import ReadOperation
@@ -216,24 +215,13 @@ class ShellTest(unittest.TestCase):
         window.stack.set_visible_child_name("installed")
         page = window.stack.get_visible_child()
 
-        def refresh():
-            page.refresh.emit("clicked")
-            loop = GLib.MainLoop()
-            def poll():
-                if page.result is not None:
-                    loop.quit()
-                    return GLib.SOURCE_REMOVE
-                return GLib.SOURCE_CONTINUE
-            tick = GLib.timeout_add(10, poll)
-            watchdog = GLib.timeout_add(2000, loop.quit)
-            loop.run()
-            for source in (tick, watchdog):
-                if GLib.MainContext.default().find_source_by_id(source):
-                    GLib.source_remove(source)
-            self.assertIsNotNone(page.result)
+        def refresh(initial=False):
+            if not initial:
+                page.refresh.emit("clicked")
+            self.wait_for_inventory(page)
 
         for title in ("No installations found", "Inventory inaccessible", "Inventory incomplete"):
-            refresh()
+            refresh(initial=title == "No installations found")
             self.assertTrue(page.status.get_visible())
             self.assertEqual(page.status.get_title(), title)
             self.assertFalse(page.scroller.get_visible())
@@ -249,3 +237,66 @@ class ShellTest(unittest.TestCase):
         self.assertEqual(page.status.get_title(), "No matches")
         window.search.set_text("")
         self.assertEqual(page.rows.get_n_items(), 2)
+
+    @unittest.skipUnless(os.getenv("APPDESK_NATIVE_TESTS") == "1", "requires native dpkg host")
+    def test_live_inventory_matches_status_without_apt(self):
+        from pathlib import Path
+        from unittest.mock import patch
+        from appdesk.bootstrap import build_inventory
+        from appdesk.infrastructure.persistence.preferences import Preferences
+        from appdesk.presentation.main_window import MainWindow
+
+        expected = {}
+        for stanza in Path("/var/lib/dpkg/status").read_text().strip().split("\n\n"):
+            fields = dict(line.split(": ", 1) for line in stanza.splitlines()
+                          if not line.startswith((" ", "\t")) and ": " in line)
+            _, error, state = fields["Status"].split()
+            if state == "not-installed":
+                continue
+            if state == "config-files":
+                kind = "residual"
+            elif error == "ok" and state in {"installed", "triggers-pending", "triggers-awaited"}:
+                kind = "installed"
+            else:
+                kind = "broken"
+            expected[fields["Package"], fields["Architecture"]] = kind
+
+        with patch.dict(os.environ, PATH=""):
+            window = MainWindow(self.app, Preferences(), build_inventory())
+            self.addCleanup(window.destroy)
+            window.present()
+            window.stack.set_visible_child_name("installed")
+            page = window.stack.get_visible_child()
+            self.wait_for_inventory(page)
+        self.assertTrue(page.result.complete, page.result.reason)
+        self.assertEqual(page.generation, 1)
+        model = page.table.get_model()
+        self.assertEqual(model.get_n_items(), len(expected))
+        actual = {}
+        for row in model:
+            item = row.item
+            self.assertEqual(item.key.partition, page.service.partition)
+            actual[item.key.native_instance, item.key.architecture] = item.state.value
+        self.assertEqual(actual, expected)
+        window.stack.set_visible_child_name("explore")
+        window.stack.set_visible_child_name("installed")
+        self.assertEqual(page.generation, 1)
+
+    def wait_for_inventory(self, page):
+        from gi.repository import GLib
+
+        loop = GLib.MainLoop()
+
+        def poll():
+            if page.result is None:
+                return GLib.SOURCE_CONTINUE
+            loop.quit()
+            return GLib.SOURCE_REMOVE
+
+        tick = GLib.timeout_add(20, poll)
+        watchdog = GLib.timeout_add(12000, loop.quit)
+        loop.run()
+        for source in (tick, watchdog):
+            if GLib.MainContext.default().find_source_by_id(source):
+                GLib.source_remove(source)
+        self.assertIsNotNone(page.result)

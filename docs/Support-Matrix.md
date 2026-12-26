@@ -1,10 +1,10 @@
 # AppDesk support matrix
 
-**Status snapshot:** Phase 02 · 27 December 2026 · Baseline [Phase 01](Work-Log.md)
+**Status snapshot:** Phase 15 · 27 December 2026 · Baseline [Phase 01](Work-Log.md)
 
 **Design basis:** [Development Plan](Development-Plan.md) revision 1, [HLD](HLD.md) revision 3, [LLD](LLD.md) revision 1.2, [SRS](Software%20requirements.md) revision 19
 
-Each row identifies one **build × provider × root × action** combination. Only validated rows permit changes. Read-only rows permit verified inspection or preview. **No capability is validated or read-only at this snapshot**: phases 03–110 have not been implemented, and all writes are disabled.
+Each row identifies one **build × provider × root × action** combination. Only validated rows permit changes. Read-only rows permit verified inspection or preview. Only the B1 system dpkg inventory has passed read-only verification. All writes remain disabled.
 
 ## Status vocabulary
 
@@ -15,7 +15,7 @@ Each row identifies one **build × provider × root × action** combination. Onl
 | **validated** | The exact action passed the required contract, negative/adversarial, native and recovery checks for this combination. | Yes, within the tested scope and provider version. | All prerequisites in the Development Plan row and qualification checklist, including disposable-VM evidence for state changes, refusal tests recorded as unimplemented/unsupported, and a support-matrix evidence entry. |
 | **unsupported** | Not available by build, provider, root or product policy, or deliberately withheld. | No (disabled) and must show a reason. | A reason and blocking gate/phase are recorded here. Moving to another status requires a new plan row or explicit qualification with evidence; never fall back to a different provider during execution. |
 
-**Current status usage:** this snapshot contains only **untested** and **unsupported** rows. `read-only` and `validated` are defined above but are intentionally unused until evidence exists. Absence of a row also means unavailable; it never implies approval.
+**Current status usage:** The Phase 15 inventory check qualifies one read-only row. No write action is validated. Absence of a row also means unavailable; it never implies approval.
 
 ## Builds
 
@@ -43,7 +43,7 @@ Runtime provider presence is separate from build support. A missing provider mak
 
 | Provider | Phase 01 baseline | Effect on B1 matrix |
 |---|---|---|
-| dpkg | 1.23.7 (`1.23.7ubuntu1.1`) present | Rows are untested pending phases 14–15. |
+| dpkg | 1.23.7 (`1.23.7ubuntu1.1`) present | System inventory passed read-only verification in Phase 15. |
 | APT | 3.2.2 (`3.2.2ubuntu0.1`) present | Rows are untested pending APT phases; dpkg remains independent inventory authority. |
 | snapd / snap | 2.78 (`2.78+ubuntu26.04`) present | Local API probe and rows remain untested; CLI presence does not prove daemon compatibility. |
 | Flatpak | **absent** | Flatpak rows are build-design untested but runtime-unavailable on this reference host until a compatible Flatpak installation is present and probed. |
@@ -60,7 +60,7 @@ Rows below are B1 host-process combinations only. `untested` rows are disabled u
 
 | Build | Provider | Root | Action | Status | Gate / reason / evidence |
 |---|---|---|---|---|---|
-| B1 | dpkg | system | Installed inventory | untested | Phases 14–15; read-only dpkg probe independent of APT. |
+| B1 | dpkg | system | Installed inventory | read-only | [Phase 15](Work-Log.md) verified native keys and states independently of APT. |
 | B1 | dpkg | system | Details | untested | Phase 26; metadata/dependency/protection evidence where available. |
 | B1 | dpkg | system | Storage analysis | untested | Phases 37–40 plus Debian payload locator qualification. |
 | B1 | dpkg | system | Open | untested | Phases 30–32 via verified launcher alias; wrong-root forwarding must block. |

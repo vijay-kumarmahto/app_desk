@@ -12,7 +12,10 @@ def check(data):
             b,p,r,a,s,e = map(str.strip,line.strip("|").split("|"))
             key = b,p,r,a
             assert all(key) and key not in rows and e
-            assert s in {"untested","unsupported"}
+            if key == ("B1", "dpkg", "system", "Installed inventory"):
+                assert s == "read-only"
+            else:
+                assert s in {"untested", "unsupported"}
             rows[key] = s
     for p,r in [('dpkg','system'),('APT','system'),('snapd','snap-host')]+[('Flatpak',r) for r in ('user','system','named-system')]:
         for a in ('Installed inventory','Details','Check updates','Apply selected updates','Catalog install'):
@@ -22,8 +25,8 @@ def check(data):
     return len(rows)
 
 class SupportMatrixTest(unittest.TestCase):
-    def test_phase02_snapshot(self):
-        """Revise the denial check when the first row earns evidence."""
+    def test_phase15_snapshot(self):
+        """Only the native dpkg system inventory has earned read access."""
         doc = (DOCS / "Support-Matrix.md").read_text()
         self.assertGreaterEqual(check(doc), 101)
         for status in ("validated", "read-only"):

@@ -69,3 +69,20 @@ class DpkgInventoryTest(unittest.TestCase):
                      "editor:amd64\ti386\tinstall ok installed\t1"):
             with self.subTest(line=line), self.assertRaises(ValueError):
                 parse_record(line, self.scope)
+
+    @unittest.skipUnless(DPKG_QUERY.is_file(), "requires native dpkg-query")
+    def test_bounded_native_read(self):
+        from appdesk.domain.evidence import Coverage
+        from appdesk.infrastructure.providers.debian.dpkg_inventory import DpkgReader
+
+        result = DpkgReader(FIXTURE.resolve()).inventory(self.scope, None)
+        self.assertTrue(result.complete, result.reason)
+        self.assertEqual(len(result.records), 5)
+        for limits in ({"timeout": 0}, {"max_bytes": 8}):
+            with self.subTest(limits=limits):
+                page = DpkgReader(FIXTURE.resolve(), **limits).inventory(self.scope, None)
+                self.assertEqual(page.coverage, Coverage.INCOMPLETE)
+                self.assertTrue(page.reason)
+        with tempfile.TemporaryDirectory() as directory:
+            page = DpkgReader(Path(directory)).inventory(self.scope, None)
+            self.assertEqual(page.coverage, Coverage.INACCESSIBLE)
