@@ -1,10 +1,12 @@
 """The provider-free AppDesk shell."""
 
+from dataclasses import dataclass
+
 import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gio, Gtk
+from gi.repository import Adw, Gio, GLib, Gtk
 
 
 PAGES = (
@@ -14,14 +16,34 @@ PAGES = (
 )
 
 
+@dataclass
+class TabState:
+    query: str = ""
+    focus_key: str = "tabs"
+
+
+class ModulePage(Adw.Bin):
+    def __init__(self, title, icon, reason):
+        super().__init__()
+        self.set_child(Adw.StatusPage(title=f"{title} unavailable", icon_name=icon,
+                                      description=reason))
+        self.reason = reason
+
+    def search(self, query):
+        message = "Search is unavailable. " if query else ""
+        self.get_child().set_description(message + self.reason)
+
+
 class MainWindow(Adw.ApplicationWindow):
     def __init__(self, application):
         super().__init__(application=application, title="AppDesk",
                          default_width=1100, default_height=700)
         self.stack = Gtk.Stack()
+        self.states = {}
+        self._pending = None
         for title, icon, reason in PAGES:
-            page = Adw.StatusPage(title=f"{title} unavailable", icon_name=icon,
-                                  description=reason)
+            self.states[title.lower()] = TabState()
+            page = ModulePage(title, icon, reason)
             self.stack.add_titled(page, title.lower(), title)
 
         menu = Gio.Menu()
@@ -30,8 +52,7 @@ class MainWindow(Adw.ApplicationWindow):
         menu.append("Close window", "window.close")
         self.menu = Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu,
                                    tooltip_text="Main menu")
-        self.search = Gtk.SearchEntry(placeholder_text="Search unavailable", hexpand=True,
-                                      sensitive=False, tooltip_text="No searchable data yet")
+        self.search = Gtk.SearchEntry(placeholder_text="Search Explore", hexpand=True)
         left = Gtk.Box(spacing=10, margin_end=12, hexpand=True)
         left.append(self.menu)
         left.append(self.search)
@@ -53,6 +74,59 @@ class MainWindow(Adw.ApplicationWindow):
         view.add_top_bar(Gtk.WindowHandle(child=header))
         view.set_content(self.stack)
         self.set_content(view)
+
+        self._active = self.stack.get_visible_child_name()
+        self._changed_id = self.search.connect("changed", self._edited)
+        self.search.connect("activate", self._dispatch)
+        self.stack.connect("notify::visible-child", self._switch)
+        self.connect("notify::focus-widget", self._remember_focus)
+        self.connect("unmap", lambda *_: self._cancel_pending())
+
+    def _remember_focus(self, *_):
+        focus = self.get_focus()
+        # Moving through the switcher should preserve the control we left.
+        for key in ("search", "settings", "menu"):
+            widget = getattr(self, key)
+            if focus and (focus == widget or focus.is_ancestor(widget)):
+                self.states[self._active].focus_key = key
+                break
+
+    def _switch(self, *_):
+        self._cancel_pending()
+        self._active = self.stack.get_visible_child_name()
+        state = self.states[self._active]
+        with self.search.handler_block(self._changed_id):
+            self.search.set_placeholder_text(f"Search {self._active.title()}")
+            self.search.set_text(state.query)
+        if state.focus_key == "tabs":
+            if not self.tabs.get_focus_child():
+                self.tabs.child_focus(Gtk.DirectionType.TAB_FORWARD)
+        else:
+            getattr(self, state.focus_key).grab_focus()
+        self._dispatch()
+
+    def _cancel_pending(self):
+        if self._pending is not None:
+            GLib.source_remove(self._pending)
+            self._pending = None
+
+    def _edited(self, entry):
+        self._cancel_pending()
+        query = entry.get_text()
+        self.states[self._active].query = query
+        if query:
+            self._pending = GLib.timeout_add(200, self._after_typing)
+        else:
+            self._dispatch()
+
+    def _after_typing(self):
+        self._pending = None
+        self._dispatch()
+        return GLib.SOURCE_REMOVE
+
+    def _dispatch(self, *_):
+        self._cancel_pending()
+        self.stack.get_visible_child().search(self.states[self._active].query)
 
     def _show_settings(self, button):
         dialog = Adw.AlertDialog(heading="Settings",

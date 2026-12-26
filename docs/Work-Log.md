@@ -101,3 +101,23 @@ Reused .venv with system site packages for GTK and installed AppDesk in
 editable mode alongside Graphify. Both smoke commands and the Phase 05
 Broadway command above passed in .venv (6/6). Removed the separate
 AppDesk environment. Phase 06 remains pending.
+
+## Phase 06 — Per-tab search and focus
+
+**06 / PASS / Development Plan revision 1 (27 December 2026)**
+
+src/appdesk/presentation/main_window.py keeps TabState(query, focus_key)
+per module. ModulePage.search(query) receives only visible-page queries.
+Typing waits 200 ms. Enter and clear dispatch immediately. Switching cancels
+pending work and restores the destination before dispatch. README.md notes
+that providers are still unavailable. State lasts for the window lifetime.
+
+tests/test_gui.py checks focus, restored queries, clearing, immediate Enter,
+delayed typing and hidden-page isolation. All 7 tests passed in .venv on
+GTK Broadway :17 with a nonfatal IBus warning.
+
+```bash
+APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:17 GTK_A11Y=none GSETTINGS_BACKEND=memory .venv/bin/python -W ignore::DeprecationWarning -m unittest discover -s tests -v
+```
+
+Next eligible ID is 07, theme preferences under XDG config.
