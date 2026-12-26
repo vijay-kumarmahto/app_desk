@@ -142,3 +142,25 @@ APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:17 GTK_A11Y=none GSET
 ```
 
 Foundation complete. Next eligible ID is 08, installation identity.
+
+## Phase 08 — Installation identity
+
+**08 / PASS / Development Plan revision 1 (27 December 2026)**
+
+src/appdesk/domain/identity.py adds immutable Partition(environment,
+provider, root_id, scope_owner), InstallKey(partition, native_instance,
+architecture, parallel_slot) and TargetStamp(key, revision, origin,
+incarnation, lifecycle_token). TargetStamp.after_reinstall() advances
+the local counter after confirmed removal and reappearance. Rescans
+preserve it. No provider detection or continuous identity guarantee yet.
+
+On Python 3.14.4 in .venv, tests/test_identity.py passed 5/5 including
+same-version replacement and invalid inputs. Full GTK Broadway suite
+passed 15/15 with no skips.
+
+```bash
+.venv/bin/python -m unittest discover -s tests -p test_identity.py
+APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:17 GTK_A11Y=none GSETTINGS_BACKEND=memory .venv/bin/python -W ignore::DeprecationWarning -m unittest discover -s tests -v
+```
+
+Next eligible ID is 09, installation states and paged results.
