@@ -1,6 +1,7 @@
 """Shared startup for the installed launcher and python -m appdesk."""
 
 import argparse
+import os
 
 
 def main() -> int:
@@ -9,6 +10,11 @@ def main() -> int:
     args = parser.parse_args()
     if args.smoke_test:
         print("AppDesk startup OK")
-    else:
-        print("AppDesk UI is unavailable in this development build.")
-    return 0
+        return 0
+
+    if os.geteuid() == 0:
+        parser.error("Run AppDesk as a regular user.")
+
+    from .presentation.main_window import run
+
+    return run()

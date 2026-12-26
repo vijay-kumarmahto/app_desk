@@ -74,3 +74,23 @@ test_architecture.py` passed 3/3 and `python -m unittest discover -s tests -v`
 passed 5/5. No capabilities changed.
 
 Next eligible ID is 05, the main window shell.
+
+## Phase 05 — Main window
+
+**05 / PASS / Development Plan revision 1 (27 December 2026)**
+
+src/appdesk/bootstrap.py starts presentation/main_window.py via `run() -> int`
+after the smoke and root checks. `MainWindow(application)` centers Explore,
+Installed and Updates. No providers are called. Search and advanced menu
+actions are disabled. Settings explains that preferences are unavailable.
+README.md documents launch and tests.
+
+On Python 3.14.4 with gtk4-broadwayd on :17, all 6 tests passed including
+tests/test_gui.py (GTK focus traversal, activation, unavailable states and
+Settings). PyGObject deprecation and IBus connection warnings were nonfatal.
+
+```bash
+APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:17 GTK_A11Y=none GSETTINGS_BACKEND=memory timeout 10 .venv-appdesk/bin/python -m unittest discover -s tests -v
+```
+
+Next eligible ID is 06, per-tab query, focus and search routing.

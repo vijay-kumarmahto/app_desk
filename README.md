@@ -68,7 +68,7 @@ If a package version has moved in the Ubuntu archive, install the captured versi
 
 ## Getting Started
 
-Phase 03 provides a startup check. The window is scheduled for Phase 05.
+Run `appdesk` to open the desktop shell. Search and preferences are unavailable until later phases. Set `APPDESK_GUI_TESTS=1` on a GTK display to include window tests.
 Use Ubuntu's Python with the Phase 01 runtime, python3-venv, python3-setuptools
 and python3-wheel. System site packages expose the distribution's PyGObject.
 Run from the repository root as a regular user.
