@@ -205,3 +205,25 @@ APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:17 GTK_A11Y=none GSET
 ```
 
 Next eligible ID is 11, reader availability by visible root and operation.
+
+## Phase 11 — Environment and reader availability
+
+**11 / PASS / Development Plan revision 1 (27 December 2026)**
+
+Under src/appdesk, infrastructure/environment.py probe_environment(environment,
+generation, probes) checks supplied roots for the current environment and UID.
+domain/capabilities.py defines immutable access facts and read operations.
+application/capabilities.py CapabilityRegistry.resolve(snapshot, operation,
+partition) returns Binding or Unavailable with a reason. Factories load on
+demand. Build identity and passive provider probes are caller inputs.
+Tests use fixtures. No native bindings or host access are enabled by default.
+
+Python 3.14.4 passed 5/5 tests in tests/test_capabilities.py covering
+isolation, retry, lazy selection and confinement. GTK Broadway passed 30/30.
+
+```bash
+.venv/bin/python -m unittest discover -s tests -p test_capabilities.py
+APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:17 GTK_A11Y=none GSETTINGS_BACKEND=memory .venv/bin/python -W ignore::DeprecationWarning -m unittest discover -s tests -v
+```
+
+Next eligible ID is 12, bounded background reads and GUI-thread delivery.
