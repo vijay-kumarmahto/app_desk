@@ -18,4 +18,4 @@ def main() -> int:
     from .infrastructure.persistence.preferences import Preferences
     from .presentation.main_window import run
 
-    return run(Preferences())
+    return run(Preferences(), inventory=None)

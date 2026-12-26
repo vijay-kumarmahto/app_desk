@@ -250,3 +250,24 @@ APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:17 GTK_A11Y=none GSET
 ```
 
 Next eligible ID is 13, the Installed inventory table.
+
+## Phase 13 — Installed inventory interface
+
+**13 / PASS / Development Plan revision 1 (27 December 2026)**
+
+Under src/appdesk, presentation/installed/page.py provides InstalledPage(service,
+jobs) with a virtual Gtk.ColumnView, refresh and local search. It distinguishes
+empty, inaccessible, incomplete and filtered results. application/inventory.py
+InventoryService.discover(scope, cancelled) resolves the reader on a worker.
+bootstrap.py and presentation/main_window.py pass no native service yet.
+Storage is unknown. Only tests/test_gui.py injects fixture records into the UI.
+
+Python 3.14.4 on GTK Broadway passed 37/37 including the Installed fixture
+states, partial results, distinct architectures, search and no-provider shell.
+A nonfatal IBus warning occurred.
+
+```bash
+APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:17 GTK_A11Y=none GSETTINGS_BACKEND=memory .venv/bin/python -W ignore::DeprecationWarning -m unittest discover -s tests -v
+```
+
+Next eligible ID is 14, dpkg probing and captured record parsing.

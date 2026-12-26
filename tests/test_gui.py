@@ -45,7 +45,11 @@ class ShellTest(unittest.TestCase):
             GLib.timeout_add(300, loop.quit)
             loop.run()
             self.assertEqual(window.stack.get_visible_child_name(), name)
-            page = window.stack.get_visible_child().get_child()
+            module = window.stack.get_visible_child()
+            page = module.status if name == "installed" else module.get_child()
+            if name == "installed":
+                self.assertEqual(module.rows.get_n_items(), 0)
+                self.assertFalse(module.refresh.get_visible())
             self.assertEqual(page.get_title(), f"{name.title()} unavailable")
             self.assertTrue(page.get_description().startswith("No "))
         window.settings.emit("clicked")
@@ -164,3 +168,84 @@ class ShellTest(unittest.TestCase):
                     GLib.source_remove(source)
             jobs.detach("installed")
             release.set()
+
+    def test_installed_inventory_states(self):
+        from dataclasses import replace
+        from gi.repository import GLib
+        from appdesk.application.capabilities import CapabilityRegistry
+        from appdesk.application.inventory import InventoryService
+        from appdesk.domain.capabilities import ReadOperation
+        from appdesk.domain.evidence import Coverage, ReadPage
+        from appdesk.domain.identity import InstallKey, Partition
+        from appdesk.domain.software import Installation, InstallationState
+        from appdesk.infrastructure.environment import probe_environment
+        from appdesk.infrastructure.persistence.preferences import Preferences
+        from appdesk.presentation.main_window import MainWindow
+
+        root = Partition("fixture", "dpkg", "system", "system")
+
+        class Reader:
+            def inventory(self, scope, cursor):
+                empty = ReadPage(root, scope.generation, "all", Coverage.COMPLETE)
+                if scope.generation == 1:
+                    return empty
+                if scope.generation == 2:
+                    return replace(empty, coverage=Coverage.INACCESSIBLE, reason="Access denied")
+                if scope.generation == 3:
+                    return replace(empty, coverage=Coverage.INCOMPLETE, reason="Scan interrupted")
+                item = Installation(
+                    key=InstallKey(root, "editor", "amd64"), name="Editor", version="1",
+                    revision=None, origin=None, input_format="deb", software_type="app",
+                    scope="system", state=InstallationState.INSTALLED, verified=True,
+                    generation=scope.generation,
+                )
+                other = replace(item, key=replace(item.key, architecture="i386"),
+                                state=InstallationState.RESIDUAL)
+                result = replace(empty, records=(item, other))
+                if scope.generation == 4:
+                    return replace(result, coverage=Coverage.INCOMPLETE, reason="Scan interrupted")
+                return result
+
+        registry = CapabilityRegistry()
+        registry.register(ReadOperation.INVENTORY, root, Reader)
+        service = InventoryService(registry, root,
+                                   lambda gen: probe_environment("fixture", gen, {root: lambda: True}))
+        window = MainWindow(self.app, Preferences(), service)
+        self.addCleanup(window.destroy)
+        window.present()
+        window.stack.set_visible_child_name("installed")
+        page = window.stack.get_visible_child()
+
+        def refresh():
+            page.refresh.emit("clicked")
+            loop = GLib.MainLoop()
+            def poll():
+                if page.result is not None:
+                    loop.quit()
+                    return GLib.SOURCE_REMOVE
+                return GLib.SOURCE_CONTINUE
+            tick = GLib.timeout_add(10, poll)
+            watchdog = GLib.timeout_add(2000, loop.quit)
+            loop.run()
+            for source in (tick, watchdog):
+                if GLib.MainContext.default().find_source_by_id(source):
+                    GLib.source_remove(source)
+            self.assertIsNotNone(page.result)
+
+        for title in ("No installations found", "Inventory inaccessible", "Inventory incomplete"):
+            refresh()
+            self.assertTrue(page.status.get_visible())
+            self.assertEqual(page.status.get_title(), title)
+            self.assertFalse(page.scroller.get_visible())
+        refresh()
+        self.assertTrue(page.warning.get_visible())
+        self.assertIn("Scan interrupted", page.warning.get_text())
+        self.assertTrue(page.scroller.get_visible())
+        self.assertEqual(page.table.get_model().get_n_items(), 2)
+        refresh()
+        self.assertFalse(page.warning.get_visible())
+        window.search.set_text("missing")
+        window.search.emit("activate")
+        self.assertEqual(page.status.get_title(), "No matches")
+        window.search.set_text("")
+        self.assertEqual(page.rows.get_n_items(), 2)

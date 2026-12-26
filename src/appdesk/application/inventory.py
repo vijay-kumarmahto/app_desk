@@ -3,8 +3,10 @@
 from collections.abc import Callable
 
 from appdesk.domain.evidence import Coverage, ReadPage
-from appdesk.domain.identity import InstallKey
+from appdesk.domain.identity import InstallKey, Partition
 from appdesk.domain.software import Installation
+from appdesk.domain.capabilities import EnvironmentSnapshot, ReadOperation, Unavailable
+from .capabilities import CapabilityRegistry
 from .ports.discovery import InventoryReader, InventoryScope
 
 
@@ -53,3 +55,26 @@ def read_inventory(reader: InventoryReader, scope: InventoryScope, *,
         seen.add(cursor)
 
     return finish("Inventory page limit reached")
+
+
+class InventoryService:
+    """Resolve one configured partition on the worker for each refresh."""
+
+    def __init__(self, registry: CapabilityRegistry, partition: Partition,
+                 probe: Callable[[int], EnvironmentSnapshot]):
+        self.registry = registry
+        self.partition = partition
+        self.probe = probe
+
+    def discover(self, scope: InventoryScope, cancelled: Callable[[], bool]) -> ReadPage[Installation]:
+        if scope.partition != self.partition:
+            raise ValueError("Unexpected inventory partition")
+        snapshot = self.probe(scope.generation)
+        if snapshot.generation != scope.generation or cancelled():
+            return ReadPage(self.partition, scope.generation, scope.predicate,
+                            Coverage.INCOMPLETE, reason="Inventory request expired.")
+        binding = self.registry.resolve(snapshot, ReadOperation.INVENTORY, self.partition)
+        if isinstance(binding, Unavailable):
+            return ReadPage(self.partition, scope.generation, scope.predicate,
+                            Coverage.INACCESSIBLE, reason=binding.reason)
+        return read_inventory(binding.reader, scope, cancelled=cancelled)

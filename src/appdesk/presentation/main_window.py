@@ -1,4 +1,4 @@
-"""The provider-free AppDesk shell."""
+"""AppDesk shell with an optional inventory service."""
 
 from dataclasses import dataclass
 
@@ -7,12 +7,14 @@ import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gio, GLib, Gtk
+from .installed.page import InstalledPage
+from .jobs import ReadJobs
 from .settings import ThemeButton
 
 
 PAGES = (
     ("Explore", "view-grid-symbolic", "No software catalog is connected."),
-    ("Installed", "computer-symbolic", "No provider can read installed software yet."),
+    ("Installed", "computer-symbolic", ""),
     ("Updates", "software-update-available-symbolic", "No provider can check for updates yet."),
 )
 
@@ -36,7 +38,7 @@ class ModulePage(Adw.Bin):
 
 
 class MainWindow(Adw.ApplicationWindow):
-    def __init__(self, application, preferences):
+    def __init__(self, application, preferences, inventory=None):
         super().__init__(application=application, title="AppDesk",
                          default_width=1100, default_height=700)
         self.stack = Gtk.Stack()
@@ -44,7 +46,8 @@ class MainWindow(Adw.ApplicationWindow):
         self._pending = None
         for title, icon, reason in PAGES:
             self.states[title.lower()] = TabState()
-            page = ModulePage(title, icon, reason)
+            page = (InstalledPage(inventory, ReadJobs()) if title == "Installed"
+                    else ModulePage(title, icon, reason))
             self.stack.add_titled(page, title.lower(), title)
 
         menu = Gio.Menu()
@@ -133,11 +136,11 @@ class MainWindow(Adw.ApplicationWindow):
 
 
 
-def run(preferences) -> int:
+def run(preferences, inventory) -> int:
     app = Adw.Application()
 
     def activate(application):
-        window = application.get_active_window() or MainWindow(application, preferences)
+        window = application.get_active_window() or MainWindow(application, preferences, inventory)
         window.present()
 
     app.connect("activate", activate)
