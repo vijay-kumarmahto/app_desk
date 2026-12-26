@@ -164,3 +164,24 @@ APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:17 GTK_A11Y=none GSET
 ```
 
 Next eligible ID is 09, installation states and paged results.
+
+## Phase 09 — Installation states and paged results
+
+**09 / PASS / Development Plan revision 1 (27 December 2026)**
+
+src/appdesk/domain/software.py defines Installation and InstallationState.
+Broken packages count as present. Residual configuration does not.
+domain/evidence.py adds ReadPage[T](partition, generation, predicate,
+coverage, ...) with explicit Coverage, records, cursor, snapshot token,
+reason and diagnostics. A stopped incomplete or inaccessible read requires
+a reason. No reader or provider is connected yet.
+
+tests/test_inventory_models.py passed 5/5 on Python 3.14.4. The full
+GTK Broadway suite passed 20/20 with a nonfatal IBus warning.
+
+```bash
+.venv/bin/python -m unittest discover -s tests -p test_inventory_models.py
+APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:17 GTK_A11Y=none GSETTINGS_BACKEND=memory .venv/bin/python -W ignore::DeprecationWarning -m unittest discover -s tests -v
+```
+
+Next eligible ID is 10, the inventory reader contract and fixture reader.
