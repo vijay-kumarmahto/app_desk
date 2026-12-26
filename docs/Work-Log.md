@@ -57,3 +57,20 @@ The full suite passed 2/2 for both editable and regular installs
 system-site-packages environment).
 
 Next eligible ID is 04, import boundary checks.
+
+## Phase 04 — Import boundaries
+
+**04 / PASS / Development Plan revision 1 (27 December 2026)**
+
+Added tests/test_architecture.py. `violations(path, source)` reports static
+imports by package-relative path and line. The package passed. Fixtures
+rejected GTK in domain, direct infrastructure access from presentation
+and application, cross-provider imports and bypassing bootstrap. Static
+checks cannot distinguish request and result types from other symbols
+in the same module or detect dynamic imports.
+
+In .venv-appdesk (Python 3.14.4), `python -m unittest discover -s tests -p
+test_architecture.py` passed 3/3 and `python -m unittest discover -s tests -v`
+passed 5/5. No capabilities changed.
+
+Next eligible ID is 05, the main window shell.
