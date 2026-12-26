@@ -9,6 +9,7 @@
 - [Project Structure](docs/Project-Structure.md)
 - [UI/UX Design](docs/UI-UX%20Design.md)
 - [Development Plan](docs/Development-Plan.md)
+- [Support Matrix](docs/Support-Matrix.md)
 - [Work Log](docs/Work-Log.md)
 
 ## Development baseline (Phase 01)

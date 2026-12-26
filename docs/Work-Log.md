@@ -27,3 +27,13 @@ Tests run:
 
 Next eligible ID: 02 (support matrix by build, provider, root and action)
 ```
+
+## Phase 02 — Support matrix
+
+**02 / PASS / Development Plan revision 1 (27 December 2026)**
+
+Completed the existing draft in [Support-Matrix.md](Support-Matrix.md) and linked it from README.md. All 101 capability rows remain untested or unsupported. SRS §3 targets and F14a acceptance remain proposals. No runtime interface or native capability was added.
+
+On Python 3.14.4, pytest was unavailable. Both `python3 -m unittest discover -s tests -p test_support_matrix.py` and `python3 -m unittest discover -s tests` passed (one test each). Evidence in `tests/test_support_matrix.py` covers unique rows, required provider roots, proposal labels, the LLD acceptance text and rejection of simulated read-only and validated claims. No native operations ran.
+
+Next eligible ID is 03, package and shared entry points.
