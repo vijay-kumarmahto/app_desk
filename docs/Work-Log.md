@@ -271,3 +271,24 @@ APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:17 GTK_A11Y=none GSET
 ```
 
 Next eligible ID is 14, dpkg probing and captured record parsing.
+
+## Phase 14 — Independent dpkg probe and record parser
+
+**14 / PASS / Development Plan revision 1 (27 December 2026)**
+
+Under src/appdesk/infrastructure/providers/debian, probe.py checks dpkg-query
+and readable status via probe_dpkg(). dpkg_inventory.py exposes QUERY_FORMAT
+and parse_record(line, scope). Package and architecture identify the slot.
+No live enumeration or UI wiring yet. Support matrix qualification awaits 15.
+
+tests/test_dpkg_inventory.py passed 5/5 on Python 3.14.4. Native dpkg-query
+with empty PATH reproduced tests/fixtures/debian/query.tsv from the isolated
+status fixture. Tests covered multiarch, holds, broken and residual records,
+absent selections, malformed data and missing prerequisites. GTK passed 42/42.
+
+```bash
+.venv/bin/python -m unittest discover -s tests -p test_dpkg_inventory.py -v
+APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:17 GTK_A11Y=none GSETTINGS_BACKEND=memory .venv/bin/python -W ignore::DeprecationWarning -m unittest discover -s tests -v
+```
+
+Next eligible ID is 15, bounded live dpkg inventory and automatic first load.

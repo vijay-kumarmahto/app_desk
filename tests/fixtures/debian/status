@@ -1,0 +1,36 @@
+Package: libexample
+Status: install ok installed
+Architecture: amd64
+Multi-Arch: same
+Version: 1:2.0-3
+Maintainer: Test <test@example.org>
+Description: Native library
+
+Package: libexample
+Status: hold ok installed
+Architecture: i386
+Multi-Arch: same
+Version: 1:2.0-3
+Maintainer: Test <test@example.org>
+Description: Parallel library
+
+Package: old-editor
+Status: deinstall ok config-files
+Architecture: all
+Version: 1.2
+Maintainer: Test <test@example.org>
+Description: Configuration remains
+
+Package: interrupted
+Status: install ok half-configured
+Architecture: amd64
+Version: 4.5
+Maintainer: Test <test@example.org>
+Description: Interrupted configuration
+
+Package: damaged
+Status: install reinstreq installed
+Architecture: amd64
+Version: 2.1
+Maintainer: Test <test@example.org>
+Description: Requires reinstallation
