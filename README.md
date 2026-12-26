@@ -74,9 +74,10 @@ and python3-wheel. System site packages expose the distribution's PyGObject.
 Run from the repository root as a regular user.
 
 ```bash
-/usr/bin/python3 -m venv --system-site-packages .venv-appdesk
-source .venv-appdesk/bin/activate
+/usr/bin/python3 -m venv --system-site-packages .venv
+source .venv/bin/activate
 python -m pip install --no-index --no-build-isolation -e .
+appdesk
 appdesk --smoke-test
 python -m appdesk --smoke-test
 python -m unittest discover -s tests -v

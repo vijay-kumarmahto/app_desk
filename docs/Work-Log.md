@@ -69,7 +69,7 @@ and application, cross-provider imports and bypassing bootstrap. Static
 checks cannot distinguish request and result types from other symbols
 in the same module or detect dynamic imports.
 
-In .venv-appdesk (Python 3.14.4), `python -m unittest discover -s tests -p
+With Python 3.14.4, `python -m unittest discover -s tests -p
 test_architecture.py` passed 3/3 and `python -m unittest discover -s tests -v`
 passed 5/5. No capabilities changed.
 
@@ -90,7 +90,14 @@ tests/test_gui.py (GTK focus traversal, activation, unavailable states and
 Settings). PyGObject deprecation and IBus connection warnings were nonfatal.
 
 ```bash
-APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:17 GTK_A11Y=none GSETTINGS_BACKEND=memory timeout 10 .venv-appdesk/bin/python -m unittest discover -s tests -v
+APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:17 GTK_A11Y=none GSETTINGS_BACKEND=memory timeout 10 .venv/bin/python -m unittest discover -s tests -v
 ```
 
 Next eligible ID is 06, per-tab query, focus and search routing.
+
+## Development environment consolidation
+
+Reused .venv with system site packages for GTK and installed AppDesk in
+editable mode alongside Graphify. Both smoke commands and the Phase 05
+Broadway command above passed in .venv (6/6). Removed the separate
+AppDesk environment. Phase 06 remains pending.
