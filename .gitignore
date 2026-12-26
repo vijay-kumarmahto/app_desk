@@ -5,3 +5,8 @@
 # Python generated files
 __pycache__/
 *.py[cod]
+
+# Local package builds
+.venv-appdesk/
+build/
+src/*.egg-info/

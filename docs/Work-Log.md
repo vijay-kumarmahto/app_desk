@@ -37,3 +37,23 @@ Completed the existing draft in [Support-Matrix.md](Support-Matrix.md) and linke
 On Python 3.14.4, pytest was unavailable. Both `python3 -m unittest discover -s tests -p test_support_matrix.py` and `python3 -m unittest discover -s tests` passed (one test each). Evidence in `tests/test_support_matrix.py` covers unique rows, required provider roots, proposal labels, the LLD acceptance text and rejection of simulated read-only and validated claims. No native operations ran.
 
 Next eligible ID is 03, package and shared entry points.
+
+## Phase 03 — Package and startup
+
+**03 / PASS / Development Plan revision 1 (27 December 2026)**
+
+Added pyproject.toml and src/appdesk/{__init__,__main__,bootstrap}.py.
+The installed GUI script and module call `appdesk.bootstrap.main() -> int`.
+README.md documents setup and .gitignore excludes build outputs. PyGObject
+is required, graphify is optional and no provider bindings are needed.
+The default command reports the UI as unavailable. No actions are enabled.
+
+Python 3.14.4 with system PyGObject 3.56.2 passed the README commands.
+`python -m unittest discover -s tests -p test_startup.py` passed one test.
+Both launchers printed `AppDesk startup OK` and rejected unknown arguments.
+tests/test_startup.py verifies the import guard with a deliberate gi import.
+The full suite passed 2/2 for both editable and regular installs
+(`python -m pip install --no-index --no-build-isolation .` in a second
+system-site-packages environment).
+
+Next eligible ID is 04, import boundary checks.

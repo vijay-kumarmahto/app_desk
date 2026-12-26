@@ -67,4 +67,21 @@ If a package version has moved in the Ubuntu archive, install the captured versi
 **All writes start untested and disabled.** At this phase AppDesk has no enabled package mutation path: no install, update, uninstall, cache cleanup, reset, force stop, or file deletion capability. Read-only inventory is introduced later against provider-backed fixtures and real native evidence. Every write remains unavailable until its phase in the [Development Plan](docs/Development-Plan.md) passes and the corresponding support-matrix row is updated; unsupported providers and operations must stay disabled with a reason.
 
 ## Getting Started
-*(Implementation starts with Phase 03 after the environment and support-matrix phases; see the [Development Plan](docs/Development-Plan.md).)*
+
+Phase 03 provides a startup check. The window is scheduled for Phase 05.
+Use Ubuntu's Python with the Phase 01 runtime, python3-venv, python3-setuptools
+and python3-wheel. System site packages expose the distribution's PyGObject.
+Run from the repository root as a regular user.
+
+```bash
+/usr/bin/python3 -m venv --system-site-packages .venv-appdesk
+source .venv-appdesk/bin/activate
+python -m pip install --no-index --no-build-isolation -e .
+appdesk --smoke-test
+python -m appdesk --smoke-test
+python -m unittest discover -s tests -v
+```
+
+Both launchers print `AppDesk startup OK`. The test checks startup only.
+Native providers remain disabled and require no bindings for this check.
+The optional `dev` extra supplies graphify. Tests use the standard library.
