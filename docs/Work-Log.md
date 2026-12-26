@@ -413,3 +413,28 @@ APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY
 ```
 
 Next eligible ID is 20, bounded snapd connectivity.
+
+## Phase 20 — Local snapd connectivity
+
+**20 / PASS / Development Plan revision 1 (27 December 2026)**
+
+src/appdesk/infrastructure/providers/snap/client.py SnapdClient.list_snaps()
+uses a read-only GET /v2/snaps on /run/snapd.socket with a three-second
+transport deadline and 8 MiB body limit. probe.py probe_snapd() distinguishes
+empty success, absence, denial, timeout, invalid response and transport
+failure. No registration, normalization or writes. API reference is the
+[Snapcraft REST API](https://snapcraft.io/docs/snapd-api).
+
+On Ubuntu 26.04.1 with Python 3.14.4 the sandbox denied socket access.
+The host probe with empty PATH returned AVAILABLE and 21 records.
+tests/test_snap_client.py passed 9/9 using temporary Unix sockets, including
+slow headers, empty and chunked replies and malformed data. GTK and native
+regressions passed 77/77.
+
+```bash
+PATH="" .venv/bin/python -c 'from appdesk.infrastructure.providers.snap.probe import probe_snapd; print(probe_snapd())'
+.venv/bin/python -m unittest discover -s tests -p test_snap_client.py -v
+APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:26 GTK_A11Y=none GSETTINGS_BACKEND=memory .venv/bin/python -W ignore::DeprecationWarning -m unittest discover -s tests -v
+```
+
+Next eligible ID is 21, Snap instance and revision normalization.
