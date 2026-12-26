@@ -10,6 +10,7 @@ def build_inventory():
     from .domain.capabilities import ReadOperation
     from .domain.identity import Partition
     from .infrastructure.environment import probe_environment
+    from .infrastructure.persistence.projections import InventoryCache
     from .infrastructure.providers.debian.probe import probe_dpkg
 
     def reader():
@@ -21,7 +22,7 @@ def build_inventory():
     registry = CapabilityRegistry()
     registry.register(ReadOperation.INVENTORY, partition, reader)
     return InventoryService(registry, partition, lambda generation: probe_environment(
-        partition.environment, generation, {partition: probe_dpkg}))
+        partition.environment, generation, {partition: probe_dpkg}), cache=InventoryCache())
 
 
 def main() -> int:

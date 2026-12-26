@@ -1,6 +1,7 @@
 """Collect a bounded inventory read without publishing or retiring rows."""
 
 from collections.abc import Callable
+from dataclasses import replace
 
 from appdesk.domain.evidence import Coverage, ReadPage
 from appdesk.domain.identity import InstallKey, Partition
@@ -61,20 +62,42 @@ class InventoryService:
     """Resolve one configured partition on the worker for each refresh."""
 
     def __init__(self, registry: CapabilityRegistry, partition: Partition,
-                 probe: Callable[[int], EnvironmentSnapshot]):
+                 probe: Callable[[int], EnvironmentSnapshot], *, cache=None):
+        self.cache = cache
         self.registry = registry
         self.partition = partition
         self.probe = probe
 
-    def discover(self, scope: InventoryScope, cancelled: Callable[[], bool]) -> ReadPage[Installation]:
+    def discover(self, scope: InventoryScope, cancelled: Callable[[], bool],
+                 preview=None) -> ReadPage[Installation]:
         if scope.partition != self.partition:
             raise ValueError("Unexpected inventory partition")
         snapshot = self.probe(scope.generation)
         if snapshot.generation != scope.generation or cancelled():
             return ReadPage(self.partition, scope.generation, scope.predicate,
                             Coverage.INCOMPLETE, reason="Inventory request expired.")
+        generation = None
+        warning = None
+        if self.cache and scope.predicate == "all" and snapshot.environment == self.partition.environment:
+            try:
+                generation = self.cache.begin(self.partition, cancelled, preview)
+            except OSError:
+                warning = "Cache unavailable. Showing live results only."
+        if cancelled():
+            return ReadPage(self.partition, scope.generation, scope.predicate,
+                            Coverage.INCOMPLETE, reason="Inventory request expired.")
         binding = self.registry.resolve(snapshot, ReadOperation.INVENTORY, self.partition)
         if isinstance(binding, Unavailable):
             return ReadPage(self.partition, scope.generation, scope.predicate,
                             Coverage.INACCESSIBLE, reason=binding.reason)
-        return read_inventory(binding.reader, scope, cancelled=cancelled)
+        page = read_inventory(binding.reader, scope, cancelled=cancelled)
+        if generation is not None and page.complete and not cancelled():
+            try:
+                if not self.cache.publish(page, generation, cancelled):
+                    return ReadPage(self.partition, scope.generation, scope.predicate,
+                                    Coverage.INCOMPLETE, reason="A newer scan superseded this one.")
+            except OSError:
+                warning = "Could not save the latest inventory. Showing live results."
+        if warning:
+            page = replace(page, diagnostics=(*page.diagnostics, warning))
+        return page

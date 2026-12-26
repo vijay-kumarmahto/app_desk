@@ -1,13 +1,16 @@
 """Publish complete inventory partitions without holding locks during discovery."""
 
+from contextlib import closing
+from dataclasses import replace
 from datetime import datetime, timezone
 import json
 import sqlite3
 from threading import Lock
 
 from appdesk.domain.evidence import ReadPage
-from appdesk.domain.identity import Partition
-from appdesk.domain.software import Installation
+from appdesk.domain.identity import InstallKey, Partition
+from appdesk.domain.software import Installation, InstallationState
+from .sqlite import open_cache
 
 
 _publication_lock = Lock()
@@ -18,13 +21,15 @@ def _partition_id(partition: Partition) -> str:
                        partition.scope_owner], separators=(",", ":"))
 
 
-def start_scan(db: sqlite3.Connection, partition: Partition) -> int:
+def start_scan(db: sqlite3.Connection, partition: Partition, *, cancelled=lambda: False) -> int | None:
     """Reserve a generation before reading. A newer reservation supersedes this one."""
     key = _partition_id(partition)
     if db.in_transaction:
         raise RuntimeError("Inventory publication requires an idle connection")
     with _publication_lock, db:
         db.execute("BEGIN IMMEDIATE")
+        if cancelled():
+            return None
         return db.execute("""
             INSERT INTO inventory_scan (partition, generation, pending) VALUES (?, 1, 1)
             ON CONFLICT(partition) DO UPDATE SET generation = generation + 1, pending = 1
@@ -51,7 +56,8 @@ def _rows(page: ReadPage[Installation], partition: str):
     return rows.values()
 
 
-def publish_inventory(db: sqlite3.Connection, page: ReadPage[Installation]) -> bool:
+def publish_inventory(db: sqlite3.Connection, page: ReadPage[Installation], *,
+                      cancelled=lambda: False) -> bool:
     """Consume one full-scan result. Return False if no new baseline was published."""
     partition = _partition_id(page.partition)
     complete = page.complete and page.predicate == "all"
@@ -60,6 +66,8 @@ def publish_inventory(db: sqlite3.Connection, page: ReadPage[Installation]) -> b
         raise RuntimeError("Inventory publication requires an idle connection")
     with _publication_lock, db:
         db.execute("BEGIN IMMEDIATE")
+        if cancelled():
+            return False
         claimed = db.execute("""
             UPDATE inventory_scan SET pending = 0
             WHERE partition = ? AND generation = ? AND pending = 1
@@ -89,3 +97,50 @@ def publish_inventory(db: sqlite3.Connection, page: ReadPage[Installation]) -> b
         db.execute("UPDATE inventory_scan SET published = generation WHERE partition = ?",
                    (partition,))
         return True
+
+
+def load_inventory(db, partition):
+    """Read only the requested partition. Callers must display these facts as stale."""
+    encoded = _partition_id(partition)
+    fields = json.loads(encoded)
+    rows = db.execute("""
+        SELECT install_key, app_key, name, software_type, scope, input_format, origin,
+               version, revision, state, verified, generation
+        FROM installation WHERE partition = ?
+    """, (encoded,))
+    items = []
+    for key, app, name, kind, scope, fmt, origin, version, rev, state, verified, gen in rows:
+        schema, root, native, arch, slot = json.loads(key)
+        if schema != 1 or root != fields:
+            raise ValueError("Unexpected cached identity")
+        items.append(Installation(
+            key=InstallKey(partition, native, arch, slot), app_key=app, name=name,
+            software_type=kind, scope=scope, input_format=fmt, origin=origin,
+            version=version, revision=rev, state=InstallationState(state),
+            verified=bool(verified), generation=gen,
+        ))
+    return tuple(items)
+
+
+class InventoryCache:
+    """Keep durable scan generations separate from per-window request numbers."""
+
+    def begin(self, partition, cancelled, preview):
+        try:
+            with closing(open_cache()) as db:
+                generation = start_scan(db, partition, cancelled=cancelled)
+                if generation is not None and preview is not None:
+                    preview(load_inventory(db, partition))
+                return generation
+        except (sqlite3.Error, ValueError, TypeError) as exc:
+            raise OSError("Inventory cache unavailable") from exc
+
+    def publish(self, page, generation, cancelled):
+        durable = replace(page, generation=generation, records=tuple(
+            replace(item, generation=generation) for item in page.records
+        ))
+        try:
+            with closing(open_cache()) as db:
+                return publish_inventory(db, durable, cancelled=cancelled)
+        except (sqlite3.Error, ValueError) as exc:
+            raise OSError("Inventory cache update failed") from exc

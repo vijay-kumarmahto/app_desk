@@ -68,7 +68,7 @@ If a package version has moved in the Ubuntu archive, install the captured versi
 
 ## Getting Started
 
-Run `appdesk` to open the desktop shell. Search remembers text and focus by tab. Opening Installed automatically reads system packages. Search by package name or select Refresh to scan again. Residual rows represent leftover configuration. Explore and Updates remain unavailable. Toggle dark mode in the header or Settings. AppDesk saves the theme in `$XDG_CONFIG_HOME/appdesk/preferences.json` (default `~/.config/appdesk/preferences.json`). Set `APPDESK_GUI_TESTS=1` on a GTK display to include window tests. Add `APPDESK_NATIVE_TESTS=1` on the reference Ubuntu host to compare the table against `/var/lib/dpkg/status`.
+Run `appdesk` to open the desktop shell. Search remembers text and focus by tab. Opening Installed shows any saved dpkg inventory as stale while a fresh scan runs. A failed scan keeps the last complete inventory visible. AppDesk stores this disposable cache in `$XDG_CACHE_HOME/appdesk/cache.db` (default `~/.cache/appdesk/cache.db`). Search by package name or select Refresh to scan again. Residual rows represent leftover configuration. Explore and Updates remain unavailable. Toggle dark mode in the header or Settings. AppDesk saves the theme in `$XDG_CONFIG_HOME/appdesk/preferences.json` (default `~/.config/appdesk/preferences.json`). Set `APPDESK_GUI_TESTS=1` on a GTK display to include window tests. Add `APPDESK_NATIVE_TESTS=1` on the reference Ubuntu host to compare the table against `/var/lib/dpkg/status`.
 Use Ubuntu's Python with the Phase 01 runtime, python3-venv, python3-setuptools
 and python3-wheel. System site packages expose the distribution's PyGObject.
 Run from the repository root as a regular user.

@@ -19,7 +19,7 @@ class ShellTest(unittest.TestCase):
         from unittest.mock import patch
 
         directory = self.enterContext(TemporaryDirectory())
-        self.enterContext(patch.dict(os.environ, XDG_CONFIG_HOME=directory))
+        self.enterContext(patch.dict(os.environ, XDG_CONFIG_HOME=directory, XDG_CACHE_HOME=directory + "/cache"))
         self.window = MainWindow(self.app, Preferences())
         self.addCleanup(self.window.destroy)
         self.window.present()
@@ -283,20 +283,117 @@ class ShellTest(unittest.TestCase):
         self.assertEqual(page.generation, 1)
 
     def wait_for_inventory(self, page):
+        self.wait_until(lambda: page.result is not None)
+
+    def wait_until(self, ready, timeout=12000):
         from gi.repository import GLib
 
         loop = GLib.MainLoop()
 
         def poll():
-            if page.result is None:
+            if not ready():
                 return GLib.SOURCE_CONTINUE
             loop.quit()
             return GLib.SOURCE_REMOVE
 
         tick = GLib.timeout_add(20, poll)
-        watchdog = GLib.timeout_add(12000, loop.quit)
+        watchdog = GLib.timeout_add(timeout, loop.quit)
         loop.run()
         for source in (tick, watchdog):
             if GLib.MainContext.default().find_source_by_id(source):
                 GLib.source_remove(source)
-        self.assertIsNotNone(page.result)
+        self.assertTrue(ready())
+
+    @unittest.skipUnless(os.path.isfile("/usr/bin/dpkg-query"), "requires dpkg-query")
+    def test_cached_startup_and_external_changes(self):
+        from pathlib import Path
+        from threading import Event
+        from tempfile import TemporaryDirectory
+        from appdesk.application.capabilities import CapabilityRegistry
+        from appdesk.application.inventory import InventoryService
+        from appdesk.domain.capabilities import ReadOperation
+        from appdesk.domain.identity import Partition
+        from appdesk.infrastructure.environment import probe_environment
+        from appdesk.infrastructure.persistence.preferences import Preferences
+        from appdesk.infrastructure.persistence.projections import InventoryCache, load_inventory
+        from appdesk.infrastructure.persistence.sqlite import open_cache
+        from appdesk.infrastructure.providers.debian.dpkg_inventory import DpkgReader
+        from appdesk.presentation.main_window import MainWindow
+        from contextlib import closing
+
+        database = Path(self.enterContext(TemporaryDirectory()))
+        status = database / "status"
+        source = Path(__file__).parent / "fixtures/debian/status"
+        initial = source.read_text().split("\n\n")[0]
+        status.write_text(initial + "\n")
+        root = Partition("fixture", "dpkg", "system", "system")
+        gate = Event()
+        gate.set()
+        self.addCleanup(gate.set)
+
+        def reader():
+            gate.wait(5)
+            return DpkgReader(database)
+
+        def launch():
+            registry = CapabilityRegistry()
+            registry.register(ReadOperation.INVENTORY, root, reader)
+            service = InventoryService(registry, root, lambda gen: probe_environment(
+                "fixture", gen, {root: lambda: True}), cache=InventoryCache())
+            window = MainWindow(self.app, Preferences(), service)
+            self.addCleanup(window.destroy)
+            window.present()
+            window.stack.set_visible_child_name("installed")
+            return window, window.stack.get_visible_child()
+
+        first, page = launch()
+        self.wait_for_inventory(page)
+        self.assertTrue(page.result.complete, page.result.reason)
+        self.assertEqual(page.rows.get_n_items(), 1)
+        first.destroy()
+        gate.clear()
+        window, page = launch()
+        self.wait_until(lambda: page.rows.get_n_items() > 0, timeout=3000)
+        self.assertIsNone(page.result)
+        self.assertEqual(page.rows.get_n_items(), 1)
+        self.assertIn("Stale", page._status_text(page.rows.get_item(0).item))
+        self.assertTrue(page.warning.get_visible())
+        gate.set()
+        self.wait_for_inventory(page)
+        self.assertFalse(page.stale)
+
+        def refresh():
+            page.refresh.emit("clicked")
+            self.wait_for_inventory(page)
+
+        window.search.set_text("new-editor")
+        window.search.emit("activate")
+        status.write_text(initial + "\n\n" + initial.replace("libexample", "new-editor") + "\n")
+        refresh()
+        self.assertEqual(page.rows.get_n_items(), 1)
+        self.assertEqual(page.rows.get_item(0).item.name, "new-editor")
+        window.search.set_text("")
+        self.assertEqual(page.rows.get_n_items(), 2)
+        status.unlink()
+        refresh()
+        self.assertFalse(page.result.complete)
+        self.assertEqual(page.rows.get_n_items(), 2)
+        self.assertIn("dpkg", page.warning.get_text())
+        self.assertEqual(len(page.stale), 2)
+        with closing(open_cache()) as db:
+            self.assertEqual(len(load_inventory(db, root)), 2)
+        status.write_text(initial + "\n")
+        refresh()
+        self.assertTrue(page.result.complete)
+        self.assertEqual(page.rows.get_n_items(), 1)
+        self.assertFalse(page.warning.get_visible())
+        with closing(open_cache()) as db:
+            self.assertEqual([row.name for row in load_inventory(db, root)], ["libexample"])
+
+        # An unusable XDG location must not suppress fresh provider data.
+        from unittest.mock import patch
+        with patch.dict(os.environ, XDG_CACHE_HOME=str(status)):
+            refresh()
+        self.assertTrue(page.result.complete)
+        self.assertEqual(page.rows.get_n_items(), 1)
+        self.assertIn("Cache unavailable", page.warning.get_text())

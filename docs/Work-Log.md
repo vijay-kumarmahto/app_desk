@@ -365,3 +365,26 @@ APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY
 ```
 
 Next eligible ID is 18, cached startup and full inventory refresh.
+
+## Phase 18 — Cached startup and full inventory refresh
+
+**18 / PASS / Development Plan revision 1 (27 December 2026)**
+
+src/appdesk/bootstrap.py injects infrastructure/persistence/projections.py
+InventoryCache into application/inventory.py InventoryService.discover().
+presentation/installed/page.py displays a stale preview on first load,
+reapplies the current search and labels failed sources. Complete scans
+replace the partition. Incomplete reads preserve the baseline. Cache
+failure permits live reads with a warning. README.md documents the path.
+
+On Ubuntu 26.04.1, Python 3.14.4 and GTK Broadway, 61/61 tests passed.
+tests/test_gui.py used native dpkg-query with an isolated database and
+XDG cache to verify delayed startup, external additions and removals,
+failed reads and unavailable cache storage. The separate native comparison
+read the host inventory. No host packages were installed or removed.
+
+```bash
+APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:26 GTK_A11Y=none GSETTINGS_BACKEND=memory .venv/bin/python -W ignore::DeprecationWarning -m unittest discover -s tests -v
+```
+
+Next eligible ID is 19, discovery of Flatpak deployments across roots.
