@@ -388,3 +388,28 @@ APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY
 ```
 
 Next eligible ID is 19, discovery of Flatpak deployments across roots.
+
+## Phase 19 — Flatpak deployment reader
+
+**19 / PASS (fixture contract) / Development Plan revision 1 (27 December 2026)**
+
+src/appdesk/infrastructure/providers/flatpak/probe.py probe_flatpak(environment,
+cancellable) discovers user, default and named system installations.
+inventory.py FlatpakReader(root, cancellable).inventory(scope, cursor)
+reads local app and runtime refs including architecture, branch and commit.
+It requires no remote lookup. API reference used for installation IDs and
+local enumeration is the [libflatpak manual](https://docs.flatpak.org/en/latest/libflatpak-api-reference.html).
+
+tests/test_flatpak_inventory.py passed 7/7 including equal refs across roots,
+missing origins, denied roots and cancellation. Python 3.14.4 passed 68/68
+with GTK and native dpkg. This host lacks Flatpak 1.0 introspection and the
+CLI. The live probe reported binding unavailable. Native Flatpak enumeration
+remains unqualified and the support matrix unchanged. Registration and
+root-by-root reconciliation are scheduled for 22.
+
+```bash
+.venv/bin/python -m unittest discover -s tests -p test_flatpak_inventory.py
+APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:26 GTK_A11Y=none GSETTINGS_BACKEND=memory .venv/bin/python -W ignore::DeprecationWarning -m unittest discover -s tests -v
+```
+
+Next eligible ID is 20, bounded snapd connectivity.
