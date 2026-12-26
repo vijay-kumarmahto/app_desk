@@ -1,0 +1,69 @@
+# App Desk
+
+**App Desk** is a modern, unified Linux application manager designed to simplify how users discover, install, update, and manage applications across multiple formats (Flatpak, Snap, AppImage, and native package managers like APT, DNF, and Pacman).
+
+## Documentation
+- [Software Requirements Specification (SRS)](docs/Software%20requirements.md)
+- [High-Level Design](docs/HLD.md)
+- [Low-Level Design](docs/LLD.md)
+- [Project Structure](docs/Project-Structure.md)
+- [UI/UX Design](docs/UI-UX%20Design.md)
+- [Development Plan](docs/Development-Plan.md)
+- [Work Log](docs/Work-Log.md)
+
+## Development baseline (Phase 01)
+
+This project targets one **Ubuntu 26.04 LTS amd64** desktop environment. The table below records the exact baseline captured on **27 December 2026** from the reference development host (`ubuntu`, kernel `7.0.0-56-generic`, Wayland session). The host reports `systemd-detect-virt` as `none`; a contributor can reproduce the same userspace on any Ubuntu 26.04.1 LTS amd64 machine or VM.
+
+| Component | Version / status | Source |
+|---|---|---|
+| OS | Ubuntu 26.04.1 LTS ("Resolute Raccoon"), x86_64 | `/etc/os-release` |
+| Python | 3.14.4 (`python3` package 3.14.3-0ubuntu2) | `/usr/bin/python3 --version` |
+| PyGObject | 3.56.2 | `python3-gi` 3.56.2-1 |
+| GTK4 runtime / GIR | 4.22.4 (`4.22.4+ds-0ubuntu0.2`) | `libgtk-4-1`, `gir1.2-gtk-4.0` |
+| Libadwaita runtime / GIR | 1.9.1 (`1.9.1-0ubuntu0.2`) | `libadwaita-1-0`, `gir1.2-adw-1` |
+| SQLite | 3.46.1 | `libsqlite3-0` 3.46.1-9ubuntu0.5 and Python `sqlite3` |
+| dpkg | 1.23.7 (`1.23.7ubuntu1.1`) | `dpkg --version` |
+| APT | 3.2.2 (`3.2.2ubuntu0.1`) | `apt --version` |
+| snapd / snap | 2.78 (`2.78+ubuntu26.04`) | `snap version` |
+| AppStream | 1.1.2 (`1.1.2-1`) | `appstreamcli` |
+| PackageKit | Library/package 1.3.4 (`1.3.4-3ubuntu1.2`); `pkcon` CLI absent | `dpkg-query` |
+| Flatpak | **Absent** (command and dpkg package) | baseline probe |
+| RPM | **Absent** | baseline probe |
+| Pacman | **Absent** | baseline probe |
+| GTK4 / Libadwaita development headers | **Absent** (`libgtk-4-dev`, `libadwaita-1-dev`) | `dpkg-query` |
+| `sqlite3` CLI | **Absent** | baseline probe |
+| `python3-gi-cairo` | **Absent** | `dpkg-query` |
+
+### Reproduce the baseline
+
+```bash
+# Ubuntu 26.04.1 LTS amd64, desktop session
+sudo apt-get update
+sudo apt-get install \
+  python3 python3-venv python3-gi \
+  gir1.2-gtk-4.0 gir1.2-adw-1 libgtk-4-1 libadwaita-1-0 libsqlite3-0
+
+# The venv must see the system PyGObject bindings until pyproject packaging (Phase 03).
+python3 -m venv --system-site-packages .venv
+.venv/bin/python -c "import sqlite3; print(sqlite3.sqlite_version)"
+/usr/bin/python3 -c "import gi; gi.require_version('Gtk','4.0'); gi.require_version('Adw','1'); from gi.repository import Gtk, Adw; print(Gtk.get_major_version(), Gtk.get_minor_version(), Adw.get_minor_version())"
+dpkg-query -W -f='${Package} ${Version}\n' dpkg apt snapd packagekit appstream
+```
+
+Verify the recorded provider state with:
+
+```bash
+for tool in dpkg apt-get snap flatpak rpm pacman pkcon; do
+  if command -v "$tool" >/dev/null; then echo "$tool: $("$tool" --version 2>&1 | head -n1)"; else echo "$tool: absent"; fi
+done
+```
+
+If a package version has moved in the Ubuntu archive, install the captured versions explicitly or record a new baseline in the work log.
+
+## Safety baseline
+
+**All writes start untested and disabled.** At this phase AppDesk has no enabled package mutation path: no install, update, uninstall, cache cleanup, reset, force stop, or file deletion capability. Read-only inventory is introduced later against provider-backed fixtures and real native evidence. Every write remains unavailable until its phase in the [Development Plan](docs/Development-Plan.md) passes and the corresponding support-matrix row is updated; unsupported providers and operations must stay disabled with a reason.
+
+## Getting Started
+*(Implementation starts with Phase 03 after the environment and support-matrix phases; see the [Development Plan](docs/Development-Plan.md).)*

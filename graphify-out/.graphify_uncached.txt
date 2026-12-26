@@ -1,0 +1,11 @@
+/home/kernel/CODE/App_Desk/.claude/CLAUDE.md
+/home/kernel/CODE/App_Desk/AGENTS.md
+/home/kernel/CODE/App_Desk/CLAUDE.md
+/home/kernel/CODE/App_Desk/README.md
+/home/kernel/CODE/App_Desk/docs/Development-Plan.md
+/home/kernel/CODE/App_Desk/docs/HLD.md
+/home/kernel/CODE/App_Desk/docs/LLD.md
+/home/kernel/CODE/App_Desk/docs/Project-Structure.md
+/home/kernel/CODE/App_Desk/docs/Software requirements.md
+/home/kernel/CODE/App_Desk/docs/UI-UX Design.md
+/home/kernel/CODE/App_Desk/requirements-dev.txt
