@@ -1,5 +1,7 @@
 """Collect a bounded inventory read without publishing or retiring rows."""
 
+from collections.abc import Callable
+
 from appdesk.domain.evidence import Coverage, ReadPage
 from appdesk.domain.identity import InstallKey
 from appdesk.domain.software import Installation
@@ -7,7 +9,8 @@ from .ports.discovery import InventoryReader, InventoryScope
 
 
 def read_inventory(reader: InventoryReader, scope: InventoryScope, *,
-                   max_pages: int = 1000) -> ReadPage[Installation]:
+                   max_pages: int = 1000,
+                   cancelled: Callable[[], bool] | None = None) -> ReadPage[Installation]:
     """Return one terminal result. Only complete coverage establishes absence."""
     if max_pages < 1:
         raise ValueError("max_pages must be positive")
@@ -22,6 +25,8 @@ def read_inventory(reader: InventoryReader, scope: InventoryScope, *,
                         reason=reason, diagnostics=tuple(diagnostics))
 
     for index in range(max_pages):
+        if cancelled is not None and cancelled():
+            return finish("Inventory read cancelled")
         page = reader.inventory(scope, cursor)
         if (page.partition != scope.partition or page.generation != scope.generation
                 or page.predicate != scope.predicate):

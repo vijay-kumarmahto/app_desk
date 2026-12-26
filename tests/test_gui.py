@@ -118,3 +118,49 @@ class ShellTest(unittest.TestCase):
         row.set_active(False)
         self.assertFalse(style.get_dark())
         self.assertFalse(Preferences().load_dark())
+
+    def test_tab_switch_while_inventory_stalls(self):
+        from threading import Event
+        from gi.repository import GLib
+        from appdesk.application.inventory import read_inventory
+        from appdesk.application.ports.discovery import InventoryScope
+        from appdesk.domain.identity import Partition
+        from appdesk.presentation.jobs import ReadJobs
+
+        started, release, finished = Event(), Event(), Event()
+        loop = GLib.MainLoop()
+
+        class StalledReader:
+            def inventory(self, scope, cursor):
+                started.set()
+                release.wait(3)
+                finished.set()
+                raise TimeoutError
+
+        jobs = ReadJobs()
+        scope = InventoryScope(Partition("host", "dpkg", "system", "system"), 1)
+        results = []
+        jobs.submit("installed", scope,
+                    lambda req: read_inventory(StalledReader(), req.scope, cancelled=req.cancelled),
+                    lambda req, page: results.append(page), timeout_ms=2000)
+
+        def switch():
+            if not started.is_set():
+                return GLib.SOURCE_CONTINUE
+            self.window.stack.set_visible_child_name("updates")
+            loop.quit()
+            return GLib.SOURCE_REMOVE
+
+        tick = GLib.timeout_add(10, switch)
+        watchdog = GLib.timeout_add(1000, loop.quit)
+        try:
+            loop.run()
+            self.assertEqual(self.window.stack.get_visible_child_name(), "updates")
+            self.assertFalse(finished.is_set())
+            self.assertEqual(results, [])
+        finally:
+            for source in (tick, watchdog):
+                if GLib.MainContext.default().find_source_by_id(source):
+                    GLib.source_remove(source)
+            jobs.detach("installed")
+            release.set()

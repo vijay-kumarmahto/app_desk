@@ -227,3 +227,26 @@ APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:17 GTK_A11Y=none GSET
 ```
 
 Next eligible ID is 12, bounded background reads and GUI-thread delivery.
+
+## Phase 12 — Background reads
+
+**12 / PASS / Development Plan revision 1 (27 December 2026)**
+
+src/appdesk/presentation/jobs.py adds ReadJobs.submit(view, scope, read,
+receive, timeout_ms=...) and detach(view). GIO tasks run up to ten reads
+by default and retain one waiting refresh per view and partition. GTK
+receives only current results. Deadlines report incomplete coverage.
+application/inventory.py checks cancelled between pages. An uncooperative
+native call holds its worker until it returns. UI binding follows in 13.
+
+Python 3.14.4 passed 4/4 focused tests and 36/36 with GTK Broadway.
+tests/test_jobs.py covers late reads, thread affinity, failures, deadlines
+and coalescing. tests/test_gui.py switched tabs during a stalled fixture.
+tests/contracts/test_inventory.py verified cancellation between pages.
+
+```bash
+.venv/bin/python -m unittest discover -s tests -p test_jobs.py -v
+APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:17 GTK_A11Y=none GSETTINGS_BACKEND=memory .venv/bin/python -W ignore::DeprecationWarning -m unittest discover -s tests -v
+```
+
+Next eligible ID is 13, the Installed inventory table.
