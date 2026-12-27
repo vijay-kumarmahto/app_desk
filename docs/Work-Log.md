@@ -1016,3 +1016,45 @@ APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY
 
 Next eligible ID is 36, stable resource unions with separate exclusive,
 shared and estimated storage buckets in accounting.py.
+
+## Phase 36 — Shared resource accounting
+
+**36 / PASS / Development Plan revision 1 (27 December 2026)**
+
+domain/accounting.py defines ResourceCategory, MeasurementMethod,
+MeasurementQuality, ResourceEvidence, StorageAmounts, StorageView and
+StorageAccount. account_resources() unions evidence by scan-local resource ID
+and measurement basis before summing, merging owner sets. Exclusive resources
+belong to exactly one known owner. Resources with multiple owners, unknown or
+empty ownership remain shared. Verified and estimated bytes stay in separate
+buckets; unknown byte counts increment unmeasured_resources. for_keys() and
+for_owner() compute selection footprints from the complete stored owner set,
+so hidden owners preserve shared classification. Category totals reconcile to
+the overall totals. Conflicting duplicate evidence is rejected.
+
+The acceptance fixture produces 120 MiB + 90 MiB exclusive plus 50 MiB shared
+as 260 MiB total, not 310 MiB, including when the runtime is listed separately.
+The filtered first-copy view reports 120 MiB exclusive and 50 MiB shared.
+
+Remaining limitation: no filesystem or provider measurement, shared-profile
+discovery, inventory join, storage view, reclaimable-cache estimate or removal
+path is added.
+
+Changed paths: src/appdesk/domain/accounting.py, tests/test_accounting.py and
+docs/Work-Log.md. Reusable interfaces: ResourceEvidence(scan_id, resource_id,
+category, owners, allocated_bytes, method, quality); account_resources(resources)
+-> StorageAccount; StorageAccount.totals, by_category, resources;
+StorageAccount.for_keys(keys), for_owner(key) -> StorageView.
+
+Ubuntu 26.04.1, kernel 7.0.0-56-generic, Python 3.14.4, GTK Broadway :86 under
+native providers. Focused tests passed 9/9. Complete suite passed 181/181 with
+zero skips. Architecture import checks passed. No package mutation capability
+or support-matrix row changed.
+
+```bash
+.venv/bin/python -m unittest discover -s tests -p 'test_accounting.py' -v
+APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:86 GTK_A11Y=none GSETTINGS_BACKEND=memory .venv/bin/python -m unittest discover -s tests -v
+```
+
+Next eligible ID is 37, measuring one approved root read-only in
+linux/storage.py with bounded traversal and cancellation.
