@@ -1102,3 +1102,59 @@ APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY
 
 Next eligible ID is 38, mapping Flatpak current-user data, cache and config
 roots with shared-profile ownership.
+
+## Phase 38 — Flatpak profiles and resource ownership
+
+**38 / PASS / Development Plan revision 1 (27 December 2026)**
+
+`domain/ownership.py` adds `OwnershipState` (`EXCLUSIVE`, `SHARED`,
+`UNKNOWN`), immutable `Ownership` and `classify_ownership(owners)`. Exactly one
+known installation key is exclusive. Several owners, an empty set and unknown
+ownership never claim exclusive deletion rights; `allows_deletion_by(key)`
+requires one matching owner.
+
+`infrastructure/providers/flatpak/data.py` adds `map_profiles(records, home=)`
+returning `FlatpakDataMap`, `FlatpakProfile`, and `FlatpakDataRoot`. Active,
+verified Flatpak application refs are grouped by application ID across
+branches, architectures and installation roots. Each profile maps its single
+current-user directory under `~/.var/app/<app-id>` to data, cache and
+configuration roots with the complete owner set. Shared profiles appear once
+with shared ownership, so Phase 39 can measure each root once and Phase 36
+accounting produces a shared charge with no exclusive deletion claim.
+Runtimes, inactive, unverified and non-Flatpak rows are ignored; malformed
+references produce stable diagnostics. No inventory join, scan scheduling,
+UI view, package change or support-matrix promotion is added.
+
+Changed paths: `src/appdesk/domain/ownership.py`,
+`src/appdesk/infrastructure/providers/flatpak/data.py`,
+`tests/test_ownership.py`, `tests/test_flatpak_data.py` and
+`docs/Work-Log.md`. Reusable interfaces: `classify_ownership(owners)`,
+`Ownership.state/.exclusive/.shared/.unknown/.exclusive_owner/
+.allows_exclusive_deletion/.allows_deletion_by(key)`;
+`map_profiles(records, *, home=None) -> FlatpakDataMap`;
+`FlatpakDataMap.profiles/.roots/.complete/.profile_for(key)/
+.roots_for(key)`; `FlatpakProfile.roots/.ownership/.shared`;
+`FlatpakDataRoot.category/.path/.owners/.ownership`.
+
+`tests/test_ownership.py` passed 3/3 and `tests/test_flatpak_data.py` passed
+4/4. The shared-profile acceptance joined two installation roots and branches
+through Phase 37 measurements and Phase 36 accounting: one data/cache/config
+set was measured once, every byte stayed in the shared bucket and filtered
+ownership had zero exclusive bytes. The complete suite passed 196/196 without
+skips on Ubuntu 26.04.1, Python 3.14.4, GTK Broadway :97 with native providers.
+Architecture import checks passed.
+
+```bash
+.venv/bin/python -m unittest discover -s tests -p 'test_ownership.py' -v
+.venv/bin/python -m unittest discover -s tests -p 'test_flatpak_data.py' -v
+APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:97 GTK_A11Y=none GSETTINGS_BACKEND=memory .venv/bin/python -W ignore::DeprecationWarning -m unittest discover -s tests -v
+```
+
+Remaining limitation: the locator assumes Flatpak's `~/.var/app/<app-id>`
+profile layout and does not verify native Flatpak directories or permissions
+on this host. It maps paths without traversing them; missing optional roots
+are left for Phase 39 measurement handling. No inventory join, storage report,
+or UI is implemented yet.
+
+Next eligible ID is 39, joining payload evidence and data measurements in
+`storage.py` and `details.py`.
