@@ -1,7 +1,18 @@
 """Shared startup for the installed launcher and python -m appdesk."""
 
 import argparse
+from contextlib import contextmanager
 import os
+
+
+@contextmanager
+def change_session():
+    """Create once per coordinator lifetime and share the gate across windows."""
+    from .application.operations.reservations import ChangeGate
+    from .infrastructure.linux.change_owner import change_owner
+
+    with change_owner() as owns_session:
+        yield ChangeGate(owns_session)
 
 
 def _service(partition, reader, probe, *, cache=True):

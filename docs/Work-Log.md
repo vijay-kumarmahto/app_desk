@@ -1434,3 +1434,33 @@ APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY
 ```
 
 Next eligible ID is 46, exclusive change ownership and duplicate click handling.
+
+## Phase 46 — Exclusive session ownership
+
+**46 / PASS / Development Plan revision 1**
+
+`bootstrap.change_session()` yields one shared ChangeGate from
+`application/operations/reservations.py`. try_acquire(operation_id) returns
+ACQUIRED, DUPLICATE, BUSY or READ_ONLY with the relevant operation ID.
+Only ACQUIRED permits work. release(operation_id) checks ownership. IDs
+already acquired remain duplicates for the session. Conflicts never queue.
+
+`infrastructure/linux/change_owner.py` holds a nonblocking flock under the
+private XDG runtime directory across operations. Losing the lock path or
+failing the initial claim leaves the gate read-only. Scope is one shared
+runtime directory. Native locking and durable replay checks remain necessary.
+The read-only preview does not claim ownership. Coordinator use starts in 47.
+
+Seven tests in tests/test_reservations.py passed, including separate Python
+processes, eight concurrent clicks, lock replacement and exception cleanup.
+Five transaction and three architecture tests passed. All 245 tests passed
+with native checks and GTK Broadway (session log /tmp/appdesk46-native.log).
+
+```bash
+.venv/bin/python -m unittest discover -s tests -p test_reservations.py
+.venv/bin/python -m unittest discover -s tests -p test_transactions.py
+.venv/bin/python -m unittest discover -s tests -p test_architecture.py
+APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:17 GTK_A11Y=none GSETTINGS_BACKEND=memory .venv/bin/python -W ignore::DeprecationWarning -m unittest discover -s tests -v
+```
+
+Next eligible ID is 47, a single fake writer through the coordinator.
