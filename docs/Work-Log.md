@@ -1058,3 +1058,47 @@ APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY
 
 Next eligible ID is 37, measuring one approved root read-only in
 linux/storage.py with bounded traversal and cancellation.
+
+## Phase 37 — Read-only root storage measurement
+
+**37 / PASS / Development Plan revision 1 (27 December 2026)**
+
+`src/appdesk/infrastructure/linux/storage.py` adds
+`measure_root(root, *, scan_id, category, owners, max_entries=100_000,
+max_depth=64, deadline=None, cancelled=...) -> RootMeasurement`. Traversal uses
+directory descriptors opened read-only, requires an absolute non-link root,
+never follows links and skips unexpected devices, differing Linux mount IDs
+and repeated directories. Non-directory entries are deduplicated by device and
+inode so hard links count once, and allocated bytes use `st_blocks * 512`.
+Entry/depth budgets, deadlines, cancellation and denied or skipped subtrees
+return `Coverage.INCOMPLETE` with estimated partial evidence and stable
+diagnostics. Root failures return `Coverage.INACCESSIBLE` with unknown bytes.
+Complete measurements emit verified `ResourceEvidence` with the filesystem
+method, caller category and owner set for `domain/accounting.py`.
+
+Remaining limitation: no provider root locator, shared-profile ownership
+mapping, inventory join, storage view or package change is added. Mount IDs
+require `/proc/self/fdinfo`; without it only device boundaries are checked.
+Directories themselves are not included in allocated bytes.
+
+Changed paths: `src/appdesk/infrastructure/linux/storage.py`,
+`tests/test_storage.py` and `docs/Work-Log.md`. Reusable interfaces:
+`measure_root(...) -> RootMeasurement`; `RootMeasurement.evidence`,
+`.coverage`, `.reason`, `.diagnostics`, `.files`, `.directories`,
+`.hard_links`, `.skipped_mounts`, `.elapsed_seconds`, `.complete` and
+`.allocated_bytes`.
+
+`tests/test_storage.py` passed 8/8 covering hard links, sparse files, link
+targets, unchanged contents, denied subtrees, missing/link/denied roots,
+device and mount-ID boundaries, entry/depth/deadline/cancellation bounds,
+accounting integration and invalid inputs. The complete suite passed 189/189
+without skips on Ubuntu 26.04.1, Python 3.14.4, GTK Broadway :97 with native
+providers. Architecture import checks passed.
+
+```bash
+.venv/bin/python -m unittest discover -s tests -p 'test_storage.py' -v
+APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:97 GTK_A11Y=none GSETTINGS_BACKEND=memory .venv/bin/python -W ignore::DeprecationWarning -m unittest discover -s tests -v
+```
+
+Next eligible ID is 38, mapping Flatpak current-user data, cache and config
+roots with shared-profile ownership.
