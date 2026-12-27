@@ -59,6 +59,41 @@ def _root_path(root: object) -> str:
     return os.path.normpath(raw)
 
 
+def _require_category(category: object) -> ResourceCategory:
+    if not isinstance(category, ResourceCategory):
+        raise TypeError("category must be a ResourceCategory")
+    return category
+
+
+def _require_owners(owners: object) -> frozenset[InstallKey] | None:
+    if owners is not None:
+        if not isinstance(owners, frozenset) or not all(
+                isinstance(key, InstallKey) for key in owners):
+            raise TypeError("owners must be a frozenset of InstallKey or None")
+    return owners
+
+
+def _excluded_paths(exclude: object) -> frozenset[str]:
+    if isinstance(exclude, (str, bytes)):
+        raise TypeError("exclude must be an iterable of relative paths")
+    try:
+        values = tuple(exclude)
+    except TypeError as error:
+        raise TypeError("exclude must be an iterable of relative paths") from error
+    paths = set()
+    for value in values:
+        if not isinstance(value, str) or not value.strip() or "\0" in value:
+            raise ValueError("excluded paths must be nonblank text paths")
+        if os.path.isabs(value):
+            raise ValueError("excluded paths must be relative")
+        normalized = os.path.normpath(value)
+        if (normalized in (".", "..") or normalized.startswith(".." + os.sep)
+                or os.path.isabs(normalized)):
+            raise ValueError("excluded paths must stay inside the root")
+        paths.add(normalized)
+    return frozenset(paths)
+
+
 @dataclass(frozen=True, slots=True)
 class RootMeasurement:
     """One approved root's storage evidence and traversal coverage."""
@@ -72,6 +107,7 @@ class RootMeasurement:
     hard_links: int = 0
     skipped_mounts: int = 0
     elapsed_seconds: float = 0.0
+    missing: bool = False
 
     def __post_init__(self):
         if not isinstance(self.evidence, ResourceEvidence):
@@ -94,6 +130,8 @@ class RootMeasurement:
                 or not isinstance(self.elapsed_seconds, (int, float))
                 or not isfinite(self.elapsed_seconds) or self.elapsed_seconds < 0):
             raise ValueError("elapsed_seconds must be a nonnegative finite number")
+        if not isinstance(self.missing, bool):
+            raise TypeError("missing must be a boolean")
 
     @property
     def complete(self) -> bool:
@@ -142,6 +180,7 @@ def measure_root(
         max_depth: int = DEFAULT_MAX_DEPTH,
         deadline: float | None = None,
         cancelled: Callable[[], bool] = lambda: False,
+        exclude: tuple[str, ...] = (),
 ) -> RootMeasurement:
     """Measure one approved root on a worker without following links or mounts.
 
@@ -152,12 +191,9 @@ def measure_root(
     """
     path = _root_path(root)
     _require_text(scan_id, "scan_id")
-    if not isinstance(category, ResourceCategory):
-        raise TypeError("category must be a ResourceCategory")
-    if owners is not None:
-        if not isinstance(owners, frozenset) or not all(
-                isinstance(key, InstallKey) for key in owners):
-            raise TypeError("owners must be a frozenset of InstallKey or None")
+    _require_category(category)
+    _require_owners(owners)
+    excluded = _excluded_paths(exclude)
     _require_bound(max_entries, "max_entries", minimum=1)
     _require_bound(max_depth, "max_depth", minimum=0)
     if deadline is not None:
@@ -210,7 +246,7 @@ def measure_root(
     seen_files: set[tuple[int, int]] = set()
     seen_directories = {(root_info.st_dev, root_info.st_ino)}
     # Each frame owns an open directory descriptor and its scandir iterator.
-    stack: list[tuple[int, int, os.ScandirIterator]] = [(root_fd, 0, first)]
+    stack: list[tuple[int, int, str, os.ScandirIterator]] = [(root_fd, 0, "", first)]
     allocated_bytes = 0
     files = 0
     directories = 1
@@ -228,7 +264,7 @@ def measure_root(
 
     def close_stack() -> None:
         while stack:
-            fd, _, iterator = stack.pop()
+            fd, _, _, iterator = stack.pop()
             try:
                 iterator.close()
             finally:
@@ -240,7 +276,7 @@ def measure_root(
             if stopped is not None:
                 note(stopped, stopped)
                 break
-            fd, depth, iterator = stack[-1]
+            fd, depth, relative, iterator = stack[-1]
             try:
                 entry = next(iterator)
             except StopIteration:
@@ -259,12 +295,15 @@ def measure_root(
                 note("Some entries could not be inspected.",
                      "A directory listing was interrupted.")
                 continue
+            name = entry.name
+            entry_path = f"{relative}/{name}" if relative else name
+            if entry_path in excluded:
+                continue
             if entries >= max_entries:
                 note("Measurement limit reached.",
                      "The entry limit stopped traversal.")
                 break
             entries += 1
-            name = entry.name
             try:
                 info = os.stat(name, dir_fd=fd, follow_symlinks=False)
             except OSError:
@@ -321,7 +360,7 @@ def measure_root(
                     raise
                 seen_directories.add(identity)
                 directories += 1
-                stack.append((child_fd, depth + 1, child_iterator))
+                stack.append((child_fd, depth + 1, entry_path, child_iterator))
                 continue
             identity = (info.st_dev, info.st_ino)
             if identity in seen_files:
@@ -364,3 +403,107 @@ def measure_root(
         skipped_mounts,
         elapsed,
     )
+
+
+@dataclass(frozen=True, slots=True)
+class RootTarget:
+    """One normalized root request from a data locator or profile map."""
+
+    path: str
+    category: ResourceCategory
+    owners: frozenset[InstallKey] | None
+
+    def __post_init__(self):
+        object.__setattr__(self, "path", _root_path(self.path))
+        _require_category(self.category)
+        _require_owners(self.owners)
+
+
+def _root_target(root: object) -> RootTarget:
+    if isinstance(root, RootTarget):
+        return root
+    try:
+        path, category, owners = root.path, root.category, root.owners
+    except AttributeError as error:
+        raise TypeError("roots must provide path, category and owners") from error
+    return RootTarget(path, category, owners)
+
+
+def measure_roots(
+        roots: object,
+        *,
+        scan_id: str,
+        max_entries: int = DEFAULT_MAX_ENTRIES,
+        max_depth: int = DEFAULT_MAX_DEPTH,
+        deadline: float | None = None,
+        cancelled: Callable[[], bool] = lambda: False,
+) -> tuple[RootMeasurement, ...]:
+    """Measure mapped roots once, excluding root categories nested in data.
+
+    Mapped roots may come from ``FlatpakDataRoot`` or be explicit
+    ``RootTarget`` values. A cache or configuration root nested inside a data
+    root is excluded from that data traversal so its bytes are counted only in
+    its own category. An absent optional root is reported as a complete
+    verified zero-byte measurement; permission or link failures remain
+    inaccessible.
+    """
+    _require_text(scan_id, "scan_id")
+    _require_bound(max_entries, "max_entries", minimum=1)
+    _require_bound(max_depth, "max_depth", minimum=0)
+    if deadline is not None:
+        if (isinstance(deadline, bool) or not isinstance(deadline, (int, float))
+                or not isfinite(deadline)):
+            raise ValueError("deadline must be a finite monotonic timestamp")
+    cancelled = _require_bool_callable(cancelled, "cancelled")
+    if isinstance(roots, (str, bytes)):
+        raise TypeError("roots must be an iterable of measured root targets")
+    try:
+        targets = tuple(_root_target(root) for root in roots)
+    except TypeError:
+        raise
+    results = []
+    for index, target in enumerate(targets):
+        exclusions = set()
+        if target.category is ResourceCategory.DATA:
+            for other_index, other in enumerate(targets):
+                if other_index == index or other.path == target.path:
+                    continue
+                if other.category not in (ResourceCategory.CACHE,
+                                          ResourceCategory.CONFIGURATION):
+                    continue
+                try:
+                    common = os.path.commonpath((target.path, other.path))
+                except ValueError:
+                    continue
+                if common != target.path:
+                    continue
+                relative = os.path.relpath(other.path, target.path)
+                if relative not in (".", "..") and not relative.startswith(".." + os.sep):
+                    exclusions.add(relative)
+        missing = False
+        try:
+            os.lstat(target.path)
+        except FileNotFoundError:
+            missing = True
+        except OSError:
+            pass
+        if missing:
+            results.append(RootMeasurement(
+                _evidence(target.path, scan_id, target.category, target.owners,
+                          0, MeasurementQuality.VERIFIED),
+                Coverage.COMPLETE,
+                missing=True,
+            ))
+            continue
+        results.append(measure_root(
+            target.path,
+            scan_id=scan_id,
+            category=target.category,
+            owners=target.owners,
+            max_entries=max_entries,
+            max_depth=max_depth,
+            deadline=deadline,
+            cancelled=cancelled,
+            exclude=tuple(sorted(exclusions)),
+        ))
+    return tuple(results)

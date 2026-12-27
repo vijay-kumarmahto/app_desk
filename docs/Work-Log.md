@@ -1158,3 +1158,71 @@ or UI is implemented yet.
 
 Next eligible ID is 39, joining payload evidence and data measurements in
 `storage.py` and `details.py`.
+
+## Phase 39 — Joined payload and data storage evidence
+
+**39 / PASS / Development Plan revision 1 (27 December 2026)**
+
+`application/storage.py` adds `payload_evidence(records, *, scan_id)`,
+`join_storage(records, measurements=(), *, scan_id) -> StorageJoin`,
+`InstallationStorage` and `StorageService`. Active verified installations
+contribute provider-reported payload estimates and missing sizes remain
+unmeasured. Filesystem measurements join through Phase 36 accounting, with
+coverage and sanitized diagnostics preserved. Filesystem measurements of
+installed payloads stay in `StorageJoin.alternatives` as separate alternative
+estimates and never enter the attributable total. `StorageService` publishes
+the latest joined result for details and comparable sorting sizes.
+
+`infrastructure/linux/storage.py` adds validated root-relative exclusions to
+`measure_root`, plus `RootTarget` and `measure_roots`. Mapped cache and
+configuration roots nested inside a data root are excluded from that data
+traversal so nested cache is counted once in its own category. Absent optional
+roots produce complete verified zero-byte measurements with `missing=True`,
+while denied or link roots remain inaccessible.
+
+`application/details.py` attaches the matching `InstallationStorage` to
+`DetailsModel`, and the details drawer shows installed payload, data, cache,
+configuration, attributable total, shared dependencies and separate payload
+alternatives. `application/inventory.py` accepts optional comparable sizes for
+storage sorting; Installed passes the published comparable sizes to sorting
+and the storage column. Bootstrap shares one `StorageService` between details
+and Installed.
+
+Changed paths: `src/appdesk/application/storage.py`,
+`src/appdesk/application/details.py`, `src/appdesk/application/inventory.py`,
+`src/appdesk/infrastructure/linux/storage.py`,
+`src/appdesk/presentation/installed/details.py`,
+`src/appdesk/presentation/installed/page.py`,
+`src/appdesk/presentation/main_window.py`, `src/appdesk/bootstrap.py`,
+`tests/test_storage_join.py`, `tests/test_gui.py` and `docs/Work-Log.md`.
+Reusable interfaces: `join_storage(...)->StorageJoin`;
+`StorageJoin.resources/.alternatives/.account/.coverage/.complete/.for_key(key)
+/.comparable_sizes`; `InstallationStorage.view/.resources/.alternatives/
+.category_bytes/.installed_payload_bytes/.data_bytes/.cache_bytes/
+.configuration_bytes/.attributable_bytes/.shared_bytes/.comparable_bytes`;
+`StorageService.publish/.clear/.current/.for_key/.comparable_sizes`;
+`measure_root(..., exclude=...)`; `RootTarget`; `measure_roots(...)`.
+
+`tests/test_storage_join.py` passed 4/4 covering provider and data joins,
+overlapping payload estimates kept separate, details and sorting use, nested
+cache/config counted once, absent optional roots, partial coverage and
+validation. `tests/test_storage.py` passed 8/8 and the focused GUI storage
+details/sorting test passed. The complete suite passed 201/201 without skips
+on Ubuntu 26.04.1, Python 3.14.4, GTK Broadway :97 with native providers.
+Architecture import checks passed.
+
+```bash
+.venv/bin/python -m unittest discover -s tests -p 'test_storage_join.py' -v
+.venv/bin/python -m unittest discover -s tests -p 'test_storage.py' -v
+APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:97 GTK_A11Y=none GSETTINGS_BACKEND=memory .venv/bin/python -W ignore::DeprecationWarning -m unittest discover -s tests -v
+```
+
+Remaining limitation: no on-demand storage scan scheduling, persistent report
+cache, storage-analysis view, filtered breakdown, largest-consumer list or
+recoverable-cache action is added. Mapped roots are measured only when a
+caller invokes `measure_roots`; the application still has no UI trigger that
+publishes a new join. No package mutation capability or support-matrix row
+changed.
+
+Next eligible ID is 40, adding the on-demand filtered storage breakdown,
+largest consumers, coverage and detail links in installed/storage.py.

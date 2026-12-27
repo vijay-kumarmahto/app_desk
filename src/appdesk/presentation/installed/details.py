@@ -4,8 +4,64 @@ from gi.repository import Adw, Gdk, GLib, Gtk
 
 from appdesk.application.details import DetailsService
 from appdesk.application.ports.discovery import InventoryScope
+from appdesk.domain.accounting import MeasurementQuality, ResourceCategory
 from appdesk.domain.evidence import Coverage, ReadPage
 from appdesk.domain.software import InstallationState
+
+
+def _bytes_text(total, verified, estimated):
+    if estimated:
+        if verified:
+            return (f"≈ {GLib.format_size(total)} (estimated; includes "
+                    f"{GLib.format_size(verified)} verified)")
+        return f"≈ {GLib.format_size(total)} (estimated)"
+    return f"{GLib.format_size(total)} (verified)"
+
+
+def _category_text(storage, category):
+    if storage.category_bytes(category) is None:
+        return None
+    amounts = storage.category_amounts(category)
+    text = _bytes_text(amounts.total_bytes, amounts.verified_bytes,
+                       amounts.estimated_bytes)
+    if amounts.shared_bytes and not amounts.exclusive_bytes:
+        text += " · shared"
+    return text
+
+
+def _attributable_text(storage):
+    if storage.attributable_bytes is None:
+        return None
+    totals = storage.view.totals
+    text = _bytes_text(totals.exclusive_bytes, totals.exclusive_verified_bytes,
+                       totals.exclusive_estimated_bytes)
+    if totals.unmeasured_resources:
+        text += " · some values unknown"
+    return text
+
+
+def _shared_text(storage):
+    if storage.shared_bytes is not None:
+        totals = storage.view.totals
+        return _bytes_text(totals.shared_bytes, totals.shared_verified_bytes,
+                           totals.shared_estimated_bytes)
+    if storage.has_shared_resources:
+        return None
+    return "None"
+
+
+def _alternatives_text(storage):
+    lines = []
+    for resource in storage.alternatives:
+        if resource.allocated_bytes is None:
+            amount = "Unknown"
+        else:
+            quality = ("estimated" if resource.quality is MeasurementQuality.ESTIMATED
+                       else "verified" if resource.quality is MeasurementQuality.VERIFIED
+                       else "unknown")
+            amount = f"≈ {GLib.format_size(resource.allocated_bytes)} ({quality})"
+        lines.append(f"Filesystem payload alternative (separate, not added): {amount}")
+    return "\n".join(lines)
 
 
 class DetailsDrawer:
@@ -51,7 +107,8 @@ class DetailsDrawer:
             ("About", ("Description", "Category", "Publisher", "Maintainer", "License", "Website")),
             ("Relationships", ("Dependencies", "Pre-dependencies", "Dependency status",
                                "System protection", "Running")),
-            ("Storage", ("Installed payload", "Data", "Cache", "Configuration", "Attributable total")),
+            ("Storage", ("Installed payload", "Data", "Cache", "Configuration",
+                         "Attributable total", "Shared dependencies")),
             ("Locations", ("Installation path", "Executable", "Data path", "Cache path",
                            "Configuration path")),
             ("Access", ("Permissions", "Declared access", "Effective access", "Overrides",
@@ -154,6 +211,20 @@ class DetailsDrawer:
                    "License": data.license, "Website": data.website,
                    "Dependencies": data.dependencies, "Pre-dependencies": data.pre_dependencies,
                    "System protection": data.protection})
+        if model.storage is not None:
+            storage = model.storage
+            payload = _category_text(storage, ResourceCategory.INSTALLED_PAYLOAD)
+            alternatives = _alternatives_text(storage)
+            if alternatives:
+                payload = f"{payload or 'Unknown'}\n{alternatives}"
+            self._set({
+                "Installed payload": payload,
+                "Data": _category_text(storage, ResourceCategory.DATA),
+                "Cache": _category_text(storage, ResourceCategory.CACHE),
+                "Configuration": _category_text(storage, ResourceCategory.CONFIGURATION),
+                "Attributable total": _attributable_text(storage),
+                "Shared dependencies": _shared_text(storage),
+            })
         evidence = data.permissions
         if evidence:
             overrides = "\n\n".join(f"{label} · {policy or 'Unknown'}"

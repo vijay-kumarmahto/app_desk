@@ -735,6 +735,60 @@ class ShellTest(unittest.TestCase):
         self.assertEqual(page.range_label.get_text(), "1–100 of 202")
         self.assertEqual(service.discover.call_count, 1)
 
+    def test_storage_details_and_sorting_use_comparable_sizes(self):
+        from dataclasses import replace
+        from unittest.mock import Mock
+        from appdesk.application.details import DetailsService
+        from appdesk.application.storage import StorageService, join_storage
+        from appdesk.domain.accounting import (
+            MeasurementMethod, MeasurementQuality, ResourceCategory, ResourceEvidence,
+        )
+        from appdesk.domain.evidence import Coverage, ReadPage
+        from appdesk.infrastructure.persistence.preferences import Preferences
+        from appdesk.presentation.main_window import MainWindow
+        from test_inventory_filters import item
+
+        first = replace(item("alpha", "flatpak", "user", "Application", "flatpak"),
+                        installed_bytes=100)
+        second = replace(item("beta", "flatpak", "user", "Application", "flatpak"),
+                         installed_bytes=900)
+        data = ResourceEvidence(
+            "scan-gui", "filesystem:/example/data", ResourceCategory.DATA,
+            frozenset({first.key}), 5_000, MeasurementMethod.FILESYSTEM,
+            MeasurementQuality.VERIFIED,
+        )
+        alternative = ResourceEvidence(
+            "scan-gui", "filesystem:/example/payload", ResourceCategory.INSTALLED_PAYLOAD,
+            frozenset({first.key}), 7_000, MeasurementMethod.FILESYSTEM,
+            MeasurementQuality.VERIFIED,
+        )
+        storage = StorageService()
+        storage.publish(join_storage((first, second), (data, alternative),
+                                     scan_id="scan-gui"))
+        root = first.key.partition
+        service = Mock(partition=root)
+        service.discover.return_value = ReadPage(
+            root, 1, "all", Coverage.COMPLETE, (first, second))
+        details = DetailsService(storage=storage)
+        window = MainWindow(self.app, Preferences(), service, details, storage=storage)
+        self.addCleanup(window.destroy)
+        window.present()
+        window.stack.set_visible_child_name("installed")
+        page = window.stack.get_visible_child()
+        self.wait_for_inventory(page)
+        page.filters.sort.set_selected(2)
+        self.assertEqual(page.rows.get_item(0).item.key, first.key)
+        self.assertIn("Comparable attributable",
+                      page._display_storage_tooltip(page.rows.get_item(0).item))
+        page.table.emit("activate", 0)
+        drawer = page.drawer
+        self.wait_until(lambda: drawer.fields["Data"].get_subtitle() != "Unknown")
+        self.assertIn("verified", drawer.fields["Data"].get_subtitle())
+        self.assertIn("separate", drawer.fields["Installed payload"].get_subtitle())
+        self.assertIn("estimated", drawer.fields["Attributable total"].get_subtitle())
+        self.assertEqual(drawer.fields["Shared dependencies"].get_subtitle(), "None")
+        self.assertEqual(drawer.fields["Cache"].get_subtitle(), "Unknown")
+
     def test_matching_refresh_discovers_new_rows_and_keeps_anchor(self):
         from dataclasses import replace
         from unittest.mock import Mock

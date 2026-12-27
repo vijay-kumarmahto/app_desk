@@ -1,14 +1,15 @@
 """Collect a bounded inventory read without publishing or retiring rows."""
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from enum import Enum
+from types import MappingProxyType
 from typing import cast
 from unicodedata import normalize
 
 from appdesk.domain.evidence import Coverage, ReadPage, validate_generation
 from appdesk.domain.identity import InstallKey, Partition
-from appdesk.domain.software import DesktopEntry, Installation, InstallationState
+from appdesk.domain.software import DesktopEntry, Installation, InstallationState, optional_bytes
 from appdesk.domain.capabilities import EnvironmentSnapshot, ReadOperation, Unavailable
 from .capabilities import CapabilityRegistry
 from .ports.discovery import InventoryReader, InventoryScope, InventoryStore, Preview
@@ -150,26 +151,48 @@ def source_label(item: Installation) -> str:
 class InventoryView:
     """Index a filtered snapshot once. Paging never re-reads a provider."""
 
-    def __init__(self, records: Iterable[Installation], criteria: InventoryCriteria, generation: int):
+    def __init__(self, records: Iterable[Installation], criteria: InventoryCriteria, generation: int,
+                 *, comparable_sizes: Mapping[InstallKey, int | None] | None = None):
         validate_generation(generation)
         self.criteria = criteria
         self.generation = generation
+        self._sizes = self._validate_sizes(comparable_sizes)
         rows = filter_inventory(records, criteria)
         # Stable passes keep ascending keys within ties, even for descending sorts.
         rows.sort(key=lambda row: row.key)
         descending = criteria.sort in (SortOrder.NAME_DESC, SortOrder.SOURCE_DESC, SortOrder.LARGEST)
         if criteria.sort in (SortOrder.LARGEST, SortOrder.SMALLEST):
-            known = [row for row in rows if row.installed_bytes is not None]
+            known = [row for row in rows if self._storage_size(row) is not None]
             known.sort(key=self._value, reverse=descending)
-            rows = known + [row for row in rows if row.installed_bytes is None]
+            rows = known + [row for row in rows if self._storage_size(row) is None]
         else:
             rows.sort(key=self._value, reverse=descending)
         self._rows = tuple(rows)
         self._positions = {row.key: index for index, row in enumerate(rows)}
 
+    @staticmethod
+    def _validate_sizes(comparable_sizes):
+        if comparable_sizes is None:
+            return None
+        if not isinstance(comparable_sizes, Mapping):
+            raise TypeError("comparable_sizes must be a mapping of InstallKey to bytes or None")
+        normalized = {}
+        for key, value in comparable_sizes.items():
+            if not isinstance(key, InstallKey):
+                raise TypeError("comparable_sizes keys must be InstallKey values")
+            if value is not None and optional_bytes(value) is None:
+                raise ValueError("comparable size must be unsigned 64-bit bytes or None")
+            normalized[key] = value
+        return MappingProxyType(normalized)
+
+    def _storage_size(self, row):
+        if self._sizes is not None and row.key in self._sizes:
+            return self._sizes[row.key]
+        return row.installed_bytes
+
     def _value(self, row):
         if self.criteria.sort in (SortOrder.LARGEST, SortOrder.SMALLEST):
-            return row.installed_bytes
+            return self._storage_size(row)
         if self.criteria.sort in (SortOrder.SOURCE_ASC, SortOrder.SOURCE_DESC):
             return _normalized(source_label(row))
         return _normalized(row.name)

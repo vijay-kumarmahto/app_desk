@@ -45,14 +45,20 @@ def _column(title, text, expand=False, tooltip=None):
     return Gtk.ColumnViewColumn(title=title, factory=factory, expand=expand, resizable=True)
 
 
-def _storage_text(item):
-    size = item.installed_bytes
+def _storage_text(item, sizes=None):
+    size = (sizes[item.key] if sizes is not None and item.key in sizes
+            else item.installed_bytes)
     if size is None:
         return "Unknown"
     return f"≈ {GLib.format_size(size)}"
 
 
-def _storage_tooltip(item):
+def _storage_tooltip(item, sizes=None):
+    if sizes is not None and item.key in sizes:
+        size = sizes[item.key]
+        if size is None:
+            return "No comparable attributable storage available"
+        return f"Comparable attributable storage · {size:,} bytes"
     if item.installed_bytes is None:
         return "No installed size available"
     return f"Estimated installed payload · {item.installed_bytes:,} bytes"
@@ -116,10 +122,12 @@ class InstalledPage(Adw.Bin):
     __gsignals__ = {"sources-changed": (GObject.SignalFlags.RUN_LAST, None, ())}
 
     def __init__(self, service: InventoryService | tuple[InventorySource, ...] | None, jobs: ReadJobs,
-                 details=None, maintenance=None, duplicates=None):
+                 details=None, maintenance=None, duplicates=None, storage=None):
         super().__init__()
         self.service = service
         self.jobs = jobs
+        self.storage = storage
+        self._storage_sizes = None
         self.duplicate_service = (duplicates if isinstance(duplicates, DuplicateService)
                                   else DuplicateService(duplicates))
         sources = service or ()
@@ -157,7 +165,8 @@ class InstalledPage(Adw.Bin):
             _column("Source", source_label),
             _column("Scope", _scope_text),
             _column("Architecture", lambda i: i.key.architecture),
-            _column("Storage", _storage_text, tooltip=_storage_tooltip),
+            _column("Storage", self._display_storage_text,
+                    tooltip=self._display_storage_tooltip),
             _column("Status", self._status_text),
         ):
             self.table.append_column(column)
@@ -376,6 +385,12 @@ class InstalledPage(Adw.Bin):
             self.menu.popdown()
         self._dispatch(key, action, route)
 
+    def _display_storage_text(self, item):
+        return _storage_text(item, self._storage_sizes)
+
+    def _display_storage_tooltip(self, item):
+        return _storage_tooltip(item, self._storage_sizes)
+
     def _status_text(self, item):
         status = item.state.value.title()
         if not item.verified:
@@ -509,7 +524,11 @@ class InstalledPage(Adw.Bin):
         criteria = self.filters.criteria(self.query)
         had_rows = bool(items)
         self._view_generation += 1
-        view = InventoryView(items, criteria, self._view_generation)
+        sizes = (self.storage.comparable_sizes
+                 if self.storage is not None else None)
+        self._storage_sizes = sizes
+        view = InventoryView(items, criteria, self._view_generation,
+                             comparable_sizes=sizes)
         self._cursors, offset = [None], 0
         if self.rows.get_n_items():
             adjustment = self.scroller.get_vadjustment()

@@ -89,10 +89,13 @@ def main() -> int:
     from .presentation.main_window import run
     from .application.details import DetailsService
     from .application.maintenance import MaintenanceService
+    from .application.storage import StorageService
     from .infrastructure.linux.launcher import LinuxLauncher
     from .infrastructure.providers.debian.details import read_details
     from .infrastructure.providers.flatpak.permissions import read_permissions
 
-    details = DetailsService({"dpkg": read_details, "flatpak": read_permissions})
+    storage = StorageService()
+    details = DetailsService({"dpkg": read_details, "flatpak": read_permissions},
+                             storage=storage)
     return run(Preferences(), inventory=build_sources(), details=details,
-               maintenance=MaintenanceService(LinuxLauncher()))
+               maintenance=MaintenanceService(LinuxLauncher()), storage=storage)
