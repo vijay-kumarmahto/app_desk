@@ -1340,3 +1340,30 @@ APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY
 ```
 
 Next eligible ID is 43, protection and planning checks against fixture plans.
+
+## Phase 43 — Protection checks before review
+
+**43 / PASS / Development Plan revision 1**
+
+`application/operations/planning.py` exposes
+`prepare_review(intent, resolved, *, scope, evidence) -> Plan | Block`.
+`domain/protection.py` checks exact scope, native enforcement and per-effect
+protection evidence, including Phase 26 metadata. Fixture package resources
+use native instance IDs, with installation keys supplied separately. Dependencies
+must match their resource and partition. Data cleanup requires exclusive ownership.
+The checks rely on correctly classified provider effects. No native resolver,
+writer or UI action is enabled.
+
+Eight tests in `tests/test_protection.py` passed, including added essential
+removal, unrelated removals, full-upgrade-only scope and mismatched evidence.
+The five transaction and three details tests passed. All 222 tests passed
+on GTK Broadway with native checks enabled (session log /tmp/appdesk43-native.log).
+
+```bash
+.venv/bin/python -m unittest discover -s tests -p test_protection.py
+.venv/bin/python -m unittest discover -s tests -p test_transactions.py
+.venv/bin/python -m unittest discover -s tests -p test_details.py
+APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:17 GTK_A11Y=none GSETTINGS_BACKEND=memory .venv/bin/python -W ignore::DeprecationWarning -m unittest discover -s tests -v
+```
+
+Next eligible ID is 44, private durable state and lost-state handling.
