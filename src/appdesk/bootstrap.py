@@ -4,7 +4,7 @@ import argparse
 import os
 
 
-def _service(partition, reader, probe):
+def _service(partition, reader, probe, *, cache=True):
     from .application.capabilities import CapabilityRegistry
     from .application.inventory import InventoryService
     from .domain.capabilities import ReadOperation
@@ -14,7 +14,7 @@ def _service(partition, reader, probe):
     registry = CapabilityRegistry()
     registry.register(ReadOperation.INVENTORY, partition, reader)
     return InventoryService(registry, partition, lambda generation: probe_environment(
-        partition.environment, generation, {partition: probe}), cache=InventoryCache())
+        partition.environment, generation, {partition: probe}), cache=InventoryCache() if cache else None)
 
 
 def build_inventory():
@@ -42,6 +42,23 @@ def _flatpak_roots(generation, token):
     return services, probe.diagnostics
 
 
+def _desktop_roots(generation, token):
+    from functools import partial
+    from .infrastructure.environment import probe_environment
+    from .infrastructure.providers.debian.dpkg_inventory import DpkgReader
+    from .infrastructure.providers.local.desktop_entries import DesktopReader, application_roots
+
+    if probe_environment("host", generation, {}).environment != "host":
+        return (), ("Desktop launchers are unavailable in confinement.",)
+    seen = set()
+
+    def owners(cancelled):
+        return DpkgReader(timeout=2).desktop_owners(cancelled)
+
+    reader = partial(DesktopReader, seen, owners)
+    return tuple(_service(root, reader, lambda: True, cache=False) for root in application_roots()), ()
+
+
 def build_sources():
     from .application.sources import InventorySource
     from .domain.identity import Partition
@@ -53,6 +70,7 @@ def build_sources():
         InventorySource.single("Debian", build_inventory()),
         InventorySource.single("Snap", snap),
         InventorySource("Flatpak", Partition("host", "flatpak", "roots", "system"), _flatpak_roots),
+        InventorySource("Launchers", Partition("host", "desktop", "roots", "system"), _desktop_roots),
     )
 
 

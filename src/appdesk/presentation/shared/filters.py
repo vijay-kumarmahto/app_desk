@@ -67,7 +67,7 @@ class InventoryFilters(Gtk.Box):
         self._changed = changed
         self._clearing = False
         self.sources = Facet("All Sources", (
-            ("apt", "APT"), ("snap", "Snap"), ("flatpak", "Flatpak"), ("deb", "DEB"),
+            ("apt", "APT"), ("snap", "Snap"), ("flatpak", "Flatpak"), ("deb", "DEB"), ("desktop", "Launchers"),
         ), self._notify_changed)
         self.sources.choices["apt"].set_tooltip_text("Packages in an APT-managed database")
         self.sources.choices["deb"].set_tooltip_text("Packages with DEB format evidence")
@@ -75,7 +75,7 @@ class InventoryFilters(Gtk.Box):
             ("application", "Applications"), ("system package", "System packages"),
             ("library", "Libraries"), ("dependency", "Dependencies"),
             ("runtime", "Runtimes"), ("service", "Services"),
-            ("driver", "Drivers"), ("development tool", "Development tools"),
+            ("launcher", "Launchers"), ("driver", "Drivers"), ("development tool", "Development tools"),
         ), self._notify_changed)
         self.scopes = Facet("All Scopes", (("user", "User"), ("system", "System")), self._notify_changed)
         for facet in (self.sources, self.types, self.scopes):

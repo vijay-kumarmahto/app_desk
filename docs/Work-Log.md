@@ -793,3 +793,43 @@ export APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_
 ```
 
 Next eligible ID is 30, verified desktop launcher aliases and ambiguous candidates.
+
+## Phase 30 — Verified launcher aliases and unverified candidates
+
+**30 / PASS / Development Plan revision 1 (27 December 2026)**
+
+bootstrap.py registers a separate Launchers scan. The local provider
+desktop_entries.py reads regular top-level XDG application files in
+precedence order. Hidden entries mask lower copies. Symlinks and nested
+directories are skipped. Native evidence comes from dpkg_inventory.py
+desktop_owners(cancelled) for exact system paths and the instance marker
+and filename of system Snap launchers. A matching name or command alone
+never establishes ownership. No launcher command runs.
+
+application/inventory.py link_launchers(records, stale) projects names and
+desktop IDs onto one current verified installation. Provider baselines
+remain separate. domain/software.py DesktopEntry represents an unverified
+candidate, excluded from installed state and persisted package inventories.
+Installed search, filters and Details show the distinction. Candidates
+offer Details only. This phase does not qualify an Open route, a writer,
+or a new packaged build.
+
+Ubuntu 26.04.1, GTK Broadway :84. tests/test_desktop_entries.py and
+tests/test_gui.py cover aliases alongside two Flatpak roots, ambiguous
+architectures, shared ownership, shadowing, failed reads, refresh and
+candidate inspection. The focused run passed 10/10 and the complete
+suite passed 143/143. Another 10/10 focused checks passed with the
+temporary Phase 27 Flatpak libraries and user deployment.
+
+```bash
+export APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:84 GTK_A11Y=none GSETTINGS_BACKEND=memory
+.venv/bin/python -m unittest discover -s tests -v -k desktop -k native_combined_inventory -k stalled_snap
+.venv/bin/python -m unittest discover -s tests -v
+```
+
+A live comparison preserved all 2,072 dpkg and 21 Snap keys, with
+aliases on 66 Debian packages and 7 Snap instances. Six standalone
+candidates remained unverified. dpkg-query independently confirmed
+gnome-calculator ownership of org.gnome.Calculator.desktop.
+
+Next eligible ID is 31, a verified launch route as the signed-in user.

@@ -35,6 +35,7 @@ class Metadata:
 
 
 class InstallationState(Enum):
+    CANDIDATE = "candidate"
     INSTALLED = "installed"
     BROKEN = "broken"
     RESIDUAL = "residual"
@@ -74,3 +75,10 @@ class Installation:
     def is_installed(self) -> bool:
         """Broken installations remain present. Residual configuration does not."""
         return self.state in (InstallationState.INSTALLED, InstallationState.BROKEN)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DesktopEntry(Installation):
+    """Unverified launcher evidence until a native inventory confirms its owner."""
+
+    owner: tuple[str, str, str | None] | None = None  # provider, instance, architecture

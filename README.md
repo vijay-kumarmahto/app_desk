@@ -9,6 +9,15 @@ The DEB is written to `build/debian/`. See the [build and VM checks](packaging/d
 and [qualified provider combinations](docs/Support-Matrix.md). AppDesk can
 inspect local inventory. Package changes, Explore and Updates remain disabled.
 
+### Desktop launchers in the development build
+
+Search Installed by a verified desktop name or desktop file ID to find the
+owning Debian package or Snap instance. Details lists its aliases. Select
+**Launchers** in the source filter to inspect unmatched candidates. These
+entries have no verified installation or deletion rights. Discovery reads
+regular desktop files directly inside XDG application directories. It skips
+symlinks and never executes launcher commands.
+
 ## Documentation
 - [Software Requirements Specification (SRS)](docs/Software%20requirements.md)
 - [High-Level Design](docs/HLD.md)

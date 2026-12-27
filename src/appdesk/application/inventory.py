@@ -8,7 +8,7 @@ from unicodedata import normalize
 
 from appdesk.domain.evidence import Coverage, ReadPage, validate_generation
 from appdesk.domain.identity import InstallKey, Partition
-from appdesk.domain.software import Installation, InstallationState
+from appdesk.domain.software import DesktopEntry, Installation, InstallationState
 from appdesk.domain.capabilities import EnvironmentSnapshot, ReadOperation, Unavailable
 from .capabilities import CapabilityRegistry
 from .ports.discovery import InventoryReader, InventoryScope, InventoryStore, Preview
@@ -53,6 +53,37 @@ class InventoryCriteria:
             return True  # Discover user and named system roots before narrowing.
         scope = "user" if root.root_id == "user" else "system"
         return not self.scopes or scope in self.scopes
+
+
+def link_launchers(records: list[Installation], stale: set[InstallKey]) -> list[Installation]:
+    """Project launcher aliases onto current native rows without altering provider baselines."""
+    launchers = [row for row in records if isinstance(row, DesktopEntry)]
+    if not launchers:
+        return records
+    rows = [row for row in records if not isinstance(row, DesktopEntry)]
+    targets = {}
+    roots = {"dpkg": "system", "snapd": "snap-host"}
+    for row in rows:
+        key = row.key
+        root = key.partition
+        if (root.root_id != roots.get(root.provider) or root.scope_owner != "system"
+                or not row.is_installed):
+            continue
+        identity = (root.environment, root.provider, key.native_instance)
+        targets.setdefault(identity, []).append(row)
+    aliases = {}
+    for launcher in launchers:
+        if launcher.owner and launcher.key not in stale:
+            provider, instance, arch = launcher.owner
+            possible = targets.get((launcher.key.partition.environment, provider, instance), ())
+            matches = [row for row in possible if arch is None or row.key.architecture == arch]
+            if len(matches) == 1 and matches[0].verified and matches[0].key not in stale:
+                names = aliases.setdefault(matches[0].key, set())
+                names.update((launcher.name, launcher.key.native_instance))
+                continue
+        rows.append(launcher)
+    return [replace(row, verified_aliases=tuple(sorted(set(row.verified_aliases) | aliases[row.key])))
+            if row.key in aliases else row for row in rows]
 
 
 def filter_inventory(records: Iterable[Installation], criteria: InventoryCriteria) -> list[Installation]:

@@ -5,6 +5,7 @@ from gi.repository import Adw, Gdk, GLib, Gtk
 from appdesk.application.details import DetailsService
 from appdesk.application.ports.discovery import InventoryScope
 from appdesk.domain.evidence import Coverage, ReadPage
+from appdesk.domain.software import InstallationState
 
 
 class DetailsDrawer:
@@ -42,7 +43,7 @@ class DetailsDrawer:
             ("Installation", ("Native ID", "Version", "Revision", "Provider", "Format", "Origin",
                               "Environment", "Scope", "Root", "Owner", "Architecture",
                               "Parallel slot", "Type", "Status",
-                              "Verification", "Installed on")),
+                              "Verification", "Launcher aliases", "Installed on")),
             ("About", ("Description", "Category", "Publisher", "Maintainer", "License", "Website")),
             ("Relationships", ("Dependencies", "Pre-dependencies", "Dependency status",
                                "System protection", "Running")),
@@ -101,8 +102,10 @@ class DetailsDrawer:
         for name in ("Declared access", "Effective access", "Overrides", "Camera", "Microphone",
                      "Location", "Elevated privileges"):
             self.fields[name].set_visible(flatpak)
+        self.fields["Launcher aliases"].set_visible(bool(item.verified_aliases))
         self.fields["Parallel slot"].set_visible(bool(item.key.parallel_slot))
         self._set({
+            "Launcher aliases": "\n".join(item.verified_aliases),
             "Environment": root.environment, "Parallel slot": item.key.parallel_slot,
             "Native ID": item.key.native_instance, "Version": item.version,
             "Revision": item.revision, "Provider": root.provider, "Format": item.input_format,
@@ -115,6 +118,9 @@ class DetailsDrawer:
         })
         self.split.set_show_sidebar(True)
         self.close_button.grab_focus()
+        if item.state is InstallationState.CANDIDATE:
+            self._message("Launcher only. Its installation could not be verified. No files can be removed.")
+            return
         if stale or not item.verified:
             self._message("This observation needs verification.", True)
             return

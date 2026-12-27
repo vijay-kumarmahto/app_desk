@@ -77,7 +77,28 @@ class DpkgReader:
         return self.query(deadline, cancelled, QUERY_FORMAT)
 
     def query(self, deadline, cancelled, fmt, *targets):
-        command = [DPKG_QUERY, f"--admindir={self.database}", "-W", "-f=" + fmt, *targets]
+        return self._run(deadline, cancelled, "-W", "-f=" + fmt, *targets)
+
+    def desktop_owners(self, cancelled):
+        """Keep all claims, including architecture qualifiers and shared files."""
+        output = self._run(monotonic() + self.timeout, cancelled, "-S",
+                           "/usr/share/applications/*.desktop")
+        owners = {}
+        for line in (output or "").splitlines():
+            packages, sep, path = line.partition(": ")
+            if sep:
+                claims = owners.setdefault(path, set())
+                claims.update(packages.split(", "))
+        result = {}
+        for path, claims in owners.items():
+            if len(claims) == 1:
+                name, _, arch = next(iter(claims)).partition(":")
+                if re.fullmatch(r"[a-z0-9][a-z0-9+.-]+", name):
+                    result[path] = ("dpkg", name, arch or None)
+        return result
+
+    def _run(self, deadline, cancelled, *arguments):
+        command = [DPKG_QUERY, f"--admindir={self.database}", *arguments]
         data = bytearray()
         with subprocess.Popen(command, env={"LC_ALL": "C"}, stdin=subprocess.DEVNULL,
                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:

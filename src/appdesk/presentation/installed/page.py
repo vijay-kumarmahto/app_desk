@@ -9,7 +9,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk, Pango
 
 from appdesk.application.details import QuickAction, actions_for
-from appdesk.application.inventory import InventoryCriteria, InventoryService, InventoryView, source_label
+from appdesk.application.inventory import InventoryCriteria, InventoryService, InventoryView, link_launchers, source_label
 from appdesk.application.sources import InventorySource, InventoryPage
 from appdesk.application.ports.discovery import InventoryScope
 from appdesk.domain.evidence import Coverage, ReadPage
@@ -419,6 +419,7 @@ class InstalledPage(Adw.Bin):
                 summary = "Unavailable" if state.inaccessible else "Incomplete"
             progress.append(f"{label} · {summary}")
 
+        items = link_launchers(items, self.stale)
         self._snapshot = {item.key: item for item in items}
         self.drawer.reconcile(items, self.stale)
         criteria = self.filters.criteria(self.query)

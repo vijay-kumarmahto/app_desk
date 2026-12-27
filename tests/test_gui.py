@@ -481,8 +481,11 @@ class ShellTest(unittest.TestCase):
             raise TimeoutError
 
         snap = self.enterContext(patch.object(SnapdClient, "list_snaps", side_effect=stalled))
+        # Keep this provider-isolation fixture independent of host launchers.
+        self.enterContext(patch.dict(os.environ, XDG_DATA_HOME=os.environ["XDG_CONFIG_HOME"],
+                                    XDG_DATA_DIRS=os.environ["XDG_CONFIG_HOME"]))
         window, page = self.open_sources()
-        debian, snaps, flatpak = page.sources
+        debian, snaps, flatpak, launchers = page.sources
         self.wait_until(lambda: started.is_set() and debian.report and flatpak.report, 5000)
         self.assertIsNone(snaps.report)
         self.assertEqual(page.rows.get_n_items(), 8)
@@ -537,7 +540,7 @@ class ShellTest(unittest.TestCase):
 
         window, page = self.open_sources()
         self.wait_until(lambda: all(state.report for state in page.sources))
-        debian, snaps, flatpak = page.sources
+        debian, snaps, flatpak, launchers = page.sources
         for state in (debian, snaps):
             self.assertTrue(state.report.complete, state.report.reason)
             self.assertFalse(state.report.diagnostics)
@@ -666,7 +669,8 @@ class ShellTest(unittest.TestCase):
         window.search.set_text("Java")
         window.search.emit("activate")
         debian = [r for r in original if r.key.partition.provider == "dpkg"]
-        expected = [r.key for r in debian if "java" in r.name.casefold()]
+        expected = [r.key for r in debian if any("java" in name.casefold()
+                    for name in (r.name, *r.verified_aliases))]
         has_apt = any(r.key.native_instance == "apt" and r.state.value == "installed" for r in debian)
         self.assertEqual(keys(), expected if has_apt else [])
         filters.sources.choices["deb"].set_active(True)
@@ -985,3 +989,62 @@ class ShellTest(unittest.TestCase):
             self.wait_until(lambda: toast.called, 1500)
             toast.assert_called_once()
         self.assertIsNone(page.drawer.item)
+
+    def test_desktop_alias_search_and_candidate_details(self):
+        from pathlib import Path
+        from unittest.mock import Mock, patch
+        from appdesk.application.sources import InventorySource
+        from appdesk.bootstrap import build_sources
+        from appdesk.domain.evidence import Coverage, ReadPage
+        from appdesk.infrastructure.persistence.preferences import Preferences
+        from appdesk.infrastructure.providers.local import desktop_entries
+        from appdesk.presentation.main_window import MainWindow
+        from test_inventory_filters import item
+
+        base = Path(os.environ["XDG_CONFIG_HOME"])
+        directory = base / "system/applications"
+        directory.mkdir(parents=True)
+        self.enterContext(patch.dict(os.environ, XDG_DATA_HOME=str(base / "user"),
+                                    XDG_DATA_DIRS=str(directory.parent)))
+        self.enterContext(patch.object(desktop_entries, "SYSTEM", directory))
+        self.enterContext(patch.object(desktop_entries, "_system_file", return_value=True))
+        for name in ("Paint", "Draw", "Sketch"):
+            (directory / f"{name}.desktop").write_text(
+                f"[Desktop Entry]\nName={name}\nType=Application\nExec=graphics\n")
+        owners = {str(directory / f"{name}.desktop"): ("dpkg", "graphics", None)
+                  for name in ("Paint", "Draw")}
+        self.enterContext(patch("appdesk.infrastructure.providers.debian.dpkg_inventory."
+                                "DpkgReader.desktop_owners", return_value=owners))
+        package = item("graphics")
+        root = package.key.partition
+        service = Mock(partition=root)
+        service.discover.return_value = ReadPage(root, 1, "all", Coverage.COMPLETE, (package,))
+        sources = (InventorySource.single("Debian", service), build_sources()[-1])
+        window = MainWindow(self.app, Preferences(), sources)
+        self.addCleanup(window.destroy)
+        window.present()
+        window.stack.set_visible_child_name("installed")
+        page = window.stack.get_visible_child()
+        self.wait_until(lambda: all(s.report for s in page.sources))
+        self.assertEqual(page._page.total, 2)
+        for name in ("paint", "Draw.desktop"):
+            page.search(name)
+            self.assertEqual([row.item.key for row in page.rows], [package.key])
+        page.table.emit("activate", 0)
+        self.assertIn("Paint", page.drawer.fields["Launcher aliases"].get_subtitle())
+        page.drawer.close_button.emit("clicked")
+        page.search("")
+        page.filters.sources.choices["desktop"].set_active(True)
+        self.assertEqual([row.item.name for row in page.rows], ["Sketch"])
+        page.table.emit("activate", 0)
+        self.assertIn("No files can be removed", page.drawer.notice.get_text())
+        self.assertFalse(page.drawer.item.is_installed)
+        page.drawer.close_button.emit("clicked")
+        (directory / "Paint.desktop").unlink()
+        page.filters.clear.emit("clicked")
+        page.search("paint")
+        page.refresh.emit("clicked")
+        self.wait_until(lambda: all(s.report for s in page.sources))
+        self.assertEqual(page._page.total, 0)
+        page.search("draw")
+        self.assertEqual([row.item.key for row in page.rows], [package.key])

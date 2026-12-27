@@ -86,7 +86,7 @@ def main():
     if args.mode != "cold":
         assert "cached_rows_ms" in timings, timings
     if not benchmark:
-        deb, snap, flatpak = page.sources
+        deb, snap, flatpak = page.sources[:3]
         assert deb.report.complete, deb.summary
         expected = subprocess.check_output(
             ["dpkg-query", "-W", "-f=${Package}:${Architecture}\\n"], text=True).splitlines()
