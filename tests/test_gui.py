@@ -1048,3 +1048,62 @@ class ShellTest(unittest.TestCase):
         self.assertEqual(page._page.total, 0)
         page.search("draw")
         self.assertEqual([row.item.key for row in page.rows], [package.key])
+
+    def test_open_selected_copy_and_retry(self):
+        from appdesk.application.details import QuickAction
+        from dataclasses import replace
+        from unittest.mock import Mock, patch
+        from appdesk.application.maintenance import MaintenanceService
+        from appdesk.application.ports.desktop import LaunchResult, LaunchRoute, LaunchStatus
+        from appdesk.domain.evidence import Coverage, ReadPage
+        from appdesk.infrastructure.persistence.preferences import Preferences
+        from appdesk.presentation.main_window import MainWindow
+        from test_inventory_filters import item
+
+        first = replace(item("editor", kind="Application"), verified_aliases=("editor.desktop",))
+        second = replace(first, key=replace(first.key, architecture="i386"), verified=False)
+        root = first.key.partition
+        service = Mock(partition=root)
+        service.discover.return_value = ReadPage(root, 1, "all", Coverage.COMPLETE, (first, second))
+        route = LaunchRoute(first.key, 1, 1000, (1, 2, 3), (4, 5, 6))
+        launcher = Mock()
+        launcher.resolve.return_value = route
+        launcher.launch.side_effect = [
+            LaunchResult(first.key, status, status.value)
+            for status in (LaunchStatus.REJECTED, LaunchStatus.ACCEPTED, LaunchStatus.BLOCKED)
+        ]
+        maintenance = MaintenanceService(launcher)
+        window = MainWindow(self.app, Preferences(), service, maintenance=maintenance)
+        self.addCleanup(window.destroy)
+        window.present()
+        window.stack.set_visible_child_name("installed")
+        page = window.stack.get_visible_child()
+        self.wait_for_inventory(page)
+        self.wait_until(lambda: page.opener.route == route)
+        for index in range(2):
+            page.table.emit("activate", index)
+            key = page.drawer.item.key
+            self.assertEqual(page.drawer.open_button.get_visible(), key == first.key)
+            page._popup(key, 50, 50)
+            section = page.menu.get_menu_model().get_item_link(0, "section")
+            self.assertEqual(section.get_n_items(), 2 if key == first.key else 1)
+            page.menu.popdown()
+
+        with patch.object(page.notifications, "add_toast") as toast:
+            page._popup(first.key, 50, 50)
+            self.assertTrue(page.menu.activate_action("row.open", None))
+            self.wait_until(lambda: toast.called)
+            failure = toast.call_args.args[0]
+            self.assertEqual(failure.get_button_label(), "Retry")
+            failure.emit("button-clicked")
+            self.wait_until(lambda: toast.call_count == 2)
+            self.assertEqual(toast.call_args.args[0].get_title(), "accepted")
+            page._dispatch(first.key, QuickAction.DETAILS)
+            page.drawer.open_button.emit("clicked")
+            page.drawer.open_button.emit("clicked")
+            self.wait_until(lambda: toast.call_count == 3)
+            self.assertFalse(page.drawer.open_button.get_visible())
+            failure.emit("button-clicked")
+            self.assertEqual(launcher.launch.call_count, 3)
+            for call in launcher.launch.call_args_list:
+                self.assertEqual(call.args, (first, route))

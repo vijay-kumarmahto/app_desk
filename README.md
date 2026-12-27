@@ -18,6 +18,13 @@ entries have no verified installation or deletion rights. Discovery reads
 regular desktop files directly inside XDG application directories. It skips
 symlinks and never executes launcher commands.
 
+The row menu and details drawer offer **Open** for a verified system copy of
+GNOME Text Editor on Ubuntu 26.04 amd64 (Debian package version
+`50.1-0ubuntu0.1`). AppDesk checks the target again before starting a
+standalone editor as the signed-in user. **Retry** repeats the request for
+the same copy. Refresh Installed if the target has changed. Other versions,
+ambiguous matches and stale rows have no Open action.
+
 ## Documentation
 - [Software Requirements Specification (SRS)](docs/Software%20requirements.md)
 - [High-Level Design](docs/HLD.md)

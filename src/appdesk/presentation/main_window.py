@@ -38,7 +38,7 @@ class ModulePage(Adw.Bin):
 
 
 class MainWindow(Adw.ApplicationWindow):
-    def __init__(self, application, preferences, inventory=None, details=None):
+    def __init__(self, application, preferences, inventory=None, details=None, maintenance=None):
         super().__init__(application=application, title="AppDesk",
                          default_width=1100, default_height=700)
         self.stack = Gtk.Stack()
@@ -46,7 +46,7 @@ class MainWindow(Adw.ApplicationWindow):
         self._pending = None
         for title, icon, reason in PAGES:
             self.states[title.lower()] = TabState()
-            page = (InstalledPage(inventory, ReadJobs(), details) if title == "Installed"
+            page = (InstalledPage(inventory, ReadJobs(), details, maintenance) if title == "Installed"
                     else ModulePage(title, icon, reason))
             self.stack.add_titled(page, title.lower(), title)
 
@@ -142,11 +142,11 @@ class MainWindow(Adw.ApplicationWindow):
 
 
 
-def run(preferences, inventory, details=None) -> int:
+def run(preferences, inventory, details=None, maintenance=None) -> int:
     app = Adw.Application()
 
     def activate(application):
-        window = application.get_active_window() or MainWindow(application, preferences, inventory, details)
+        window = application.get_active_window() or MainWindow(application, preferences, inventory, details, maintenance)
         window.present()
 
     app.connect("activate", activate)

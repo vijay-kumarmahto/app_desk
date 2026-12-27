@@ -8,6 +8,7 @@ from time import monotonic
 from gi.repository import Gio, GLib
 
 from appdesk.application.ports.discovery import InventoryScope
+from appdesk.application.ports.desktop import LaunchRoute
 from appdesk.domain.evidence import Coverage, ReadPage
 from appdesk.domain.identity import Partition
 from appdesk.domain.software import Installation
@@ -31,7 +32,7 @@ class ReadRequest:
                         Coverage.INCOMPLETE, reason=reason)
 
 
-type JobResult = ReadPage[Installation] | ReadPage[InventoryPage] | ReadPage[DetailsModel]
+type JobResult = ReadPage[Installation] | ReadPage[InventoryPage] | ReadPage[DetailsModel] | ReadPage[LaunchRoute]
 type Reader = Callable[[ReadRequest], JobResult]
 type Receiver = Callable[[ReadRequest, JobResult], None]
 type Key = tuple[str, Partition]

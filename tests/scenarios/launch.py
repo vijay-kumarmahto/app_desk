@@ -1,5 +1,6 @@
-"""Native Phase 31 check. Run via dbus-run-session on an isolated GTK display."""
+"""Native launcher check. Pass --ui to exercise the Installed drawer. Run via dbus-run-session on an isolated GTK display."""
 
+import argparse
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -15,7 +16,39 @@ from appdesk.bootstrap import build_sources
 from appdesk.infrastructure.linux import launcher
 
 
-def check():
+def open_in_drawer(adapter, key):
+    from appdesk.application.maintenance import MaintenanceService
+    from appdesk.infrastructure.persistence.preferences import Preferences
+    from appdesk.presentation.main_window import MainWindow
+    from gi.repository import Adw
+
+    def wait(predicate):
+        deadline = monotonic() + 40
+        context = GLib.MainContext.default()
+        while not predicate():
+            assert monotonic() < deadline, "UI check timed out"
+            context.iteration(False)
+            sleep(0.005)
+
+    app = Adw.Application()
+    app.register(None)
+    sources = tuple(s for s in build_sources() if s.partition.provider in ("dpkg", "desktop"))
+    window = MainWindow(app, Preferences(), sources, maintenance=MaintenanceService(adapter))
+    try:
+        window.present()
+        window.stack.set_visible_child_name("installed")
+        page = window.stack.get_visible_child()
+        wait(lambda: page.opener.route is not None)
+        page.search(key.native_instance)
+        page.table.emit("activate", 0)
+        assert page.drawer.item.key == key and page.drawer.open_button.get_visible()
+        page.drawer.open_button.emit("clicked")
+        wait(lambda: page.opener.pending is None)
+    finally:
+        window.destroy()
+
+
+def check(ui):
     if os.geteuid() == 0 or os.environ.get("GDK_BACKEND") != "broadway":
         raise SystemExit("Use an unprivileged account with the GTK Broadway test display.")
     bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
@@ -47,11 +80,14 @@ def check():
 
     try:
         with patch.object(launcher, "_spawn", capture):
-            result = adapter.launch(item, route, stale=False)
-        assert result.status is LaunchStatus.ACCEPTED and result.running is None, result
+            if ui:
+                open_in_drawer(adapter, item.key)
+            else:
+                result = adapter.launch(item, route, stale=False)
+                assert result.status is LaunchStatus.ACCEPTED and result.running is None, result
         child, = children
         proc = Path("/proc") / child.get_identifier()
-        deadline = monotonic() + 2
+        deadline = monotonic() + (10 if ui else 2)
         while monotonic() < deadline:
             assert (proc / "exe").samefile("/usr/bin/gnome-text-editor")
             assert proc.stat().st_uid == os.getuid()
@@ -69,4 +105,6 @@ if __name__ == "__main__":
         os.environ.update(HOME=tmp, XDG_DATA_HOME=tmp + "/data", XDG_CONFIG_HOME=tmp + "/config",
                           XDG_STATE_HOME=tmp + "/state", XDG_CACHE_HOME=tmp + "/cache",
                           XDG_DATA_DIRS="/usr/share", GSETTINGS_BACKEND="memory", GIO_USE_VFS="local", GTK_A11Y="none")
-        check()
+        parser = argparse.ArgumentParser()
+        parser.add_argument("--ui", action="store_true")
+        check(parser.parse_args().ui)

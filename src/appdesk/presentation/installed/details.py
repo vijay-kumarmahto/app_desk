@@ -32,8 +32,12 @@ class DetailsDrawer:
         self.title = Gtk.Label(wrap=True, selectable=True, xalign=0)
         self.title.add_css_class("title-1")
         body.append(self.title)
-        body.append(Gtk.Label(label="Read-only preview. Opening and managing apps are unavailable.",
-                              xalign=0, wrap=True, css_classes=["dim-label"]))
+        self.open_button = Gtk.Button(label="Open", visible=False, halign=Gtk.Align.START)
+        self.open_button.add_css_class("suggested-action")
+        body.append(self.open_button)
+        self.open_reason = Gtk.Label(label="No verified launch route for this installation.",
+                                     xalign=0, wrap=True, css_classes=["dim-label"])
+        body.append(self.open_reason)
         self.notice = Gtk.Label(wrap=True, xalign=0)
         body.append(self.notice)
         self.retry = Gtk.Button(label="Refresh inventory", halign=Gtk.Align.START)

@@ -5,17 +5,25 @@ from dataclasses import dataclass
 from enum import Enum
 
 from appdesk.domain.identity import InstallKey
-from appdesk.domain.software import Installation, Metadata
+from appdesk.domain.software import Installation, InstallationState, Metadata
+from .ports.desktop import LaunchRoute
 
 
 class QuickAction(Enum):
     DETAILS = "Details"
+    OPEN = "Open"
 
 
-def actions_for(key: InstallKey, snapshot: Mapping[InstallKey, Installation]) -> tuple[QuickAction, ...]:
+def actions_for(key: InstallKey, snapshot: Mapping[InstallKey, Installation], route=None) -> tuple[QuickAction, ...]:
     """Every observed copy can be inspected, including stale and protected rows."""
     item = snapshot.get(key)
-    return (QuickAction.DETAILS,) if item is not None and item.key == key else ()
+    if item is None or item.key != key:
+        return ()
+    if (isinstance(route, LaunchRoute) and route.key == key and route.generation == item.generation
+            and item.verified and item.verified_aliases and item.state is InstallationState.INSTALLED
+            and not item.metadata.protection):
+        return (QuickAction.DETAILS, QuickAction.OPEN)
+    return (QuickAction.DETAILS,)
 
 
 @dataclass(frozen=True, slots=True)

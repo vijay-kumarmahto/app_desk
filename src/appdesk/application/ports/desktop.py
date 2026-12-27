@@ -35,6 +35,9 @@ class LaunchRoute:
 
 
 class Launcher(Protocol):
+    def supports(self, item: Installation) -> bool:
+        """Cheap eligibility check without I/O. Resolution still required."""
+
     def resolve(self, item: Installation, *, stale: bool,
                 cancelled: Callable[[], bool]) -> LaunchRoute | LaunchResult: ...
 

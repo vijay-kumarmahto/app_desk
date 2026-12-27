@@ -16,6 +16,7 @@ from appdesk.domain.evidence import Coverage, ReadPage
 from appdesk.domain.identity import Partition
 from ..jobs import ReadJobs
 from .details import DetailsDrawer
+from .launch import OpenController
 from ..shared.filters import InventoryFilters
 
 
@@ -112,7 +113,8 @@ class SourceState:
 class InstalledPage(Adw.Bin):
     __gsignals__ = {"sources-changed": (GObject.SignalFlags.RUN_LAST, None, ())}
 
-    def __init__(self, service: InventoryService | tuple[InventorySource, ...] | None, jobs: ReadJobs, details=None):
+    def __init__(self, service: InventoryService | tuple[InventorySource, ...] | None, jobs: ReadJobs,
+                 details=None, maintenance=None):
         super().__init__()
         self.service = service
         self.jobs = jobs
@@ -183,6 +185,8 @@ class InstalledPage(Adw.Bin):
         self.drawer = DetailsDrawer(box, jobs, details, self._refresh)
         self.notifications = Adw.ToastOverlay(child=self.drawer.split)
         self.set_child(self.notifications)
+        self.opener = OpenController(maintenance, jobs, self.notifications, self.drawer, self._dispatch)
+        self.connect("unrealize", lambda *_: self.opener.sync((), set()))
         self.table.set_single_click_activate(True)
         self.table.connect("activate", self._activate_row)
         self.connect("map", self._first_load)
@@ -194,12 +198,17 @@ class InstalledPage(Adw.Bin):
         if row is not None:
             self._dispatch(row.item.key, QuickAction.DETAILS)
 
-    def _dispatch(self, key, action):
-        if action not in actions_for(key, self._snapshot):
-            self.notifications.add_toast(Adw.Toast(title="Installation no longer available"))
+    def _dispatch(self, key, action, route=None):
+        if action not in actions_for(key, self._snapshot, self.opener.route):
+            message = ("Open is no longer available. Refresh to check again."
+                       if action is QuickAction.OPEN else "Installation no longer available")
+            self.notifications.add_toast(Adw.Toast(title=message))
             return
         if action is QuickAction.DETAILS:
             self.drawer.open(self._snapshot[key], key in self.stale)
+            self.opener.update_button()
+        elif action is QuickAction.OPEN:
+            self.opener.submit(key, route)
 
     def _action_column(self):
         factory = Gtk.SignalListItemFactory()
@@ -253,7 +262,7 @@ class InstalledPage(Adw.Bin):
             self._popup(self._buttons[button], bounds.get_x(), bounds.get_y() + bounds.get_height())
 
     def _popup(self, key, x, y):
-        actions = actions_for(key, self._snapshot)
+        actions = actions_for(key, self._snapshot, self.opener.route)
         if not actions:
             return
         if self.menu:
@@ -266,7 +275,7 @@ class InstalledPage(Adw.Bin):
         for action in actions:
             name = action.name.lower()
             handler = Gio.SimpleAction.new(name, None)
-            handler.connect("activate", self._choose, key, action)
+            handler.connect("activate", self._choose, key, action, self.opener.route)
             group.add_action(handler)
             section.append(action.value, f"row.{name}")
         model.append_section(title, section)
@@ -288,10 +297,10 @@ class InstalledPage(Adw.Bin):
         # group attached until the current event has finished.
         GLib.idle_add(menu.unparent)
 
-    def _choose(self, handler, parameter, key, action):
+    def _choose(self, handler, parameter, key, action, route):
         if self.menu:
             self.menu.popdown()
-        self._dispatch(key, action)
+        self._dispatch(key, action, route)
 
     def _status_text(self, item):
         status = item.state.value.title()
@@ -422,6 +431,7 @@ class InstalledPage(Adw.Bin):
         items = link_launchers(items, self.stale)
         self._snapshot = {item.key: item for item in items}
         self.drawer.reconcile(items, self.stale)
+        self.opener.sync(items, self.stale)
         criteria = self.filters.criteria(self.query)
         had_rows = bool(items)
         self._view_generation += 1

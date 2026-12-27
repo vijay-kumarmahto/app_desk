@@ -870,3 +870,32 @@ APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY
 
 Next eligible ID is 32, expose Open through the shared dispatcher with
 failure feedback and verify the selected copy in a disposable VM.
+
+## Phase 32 — Open from Installed
+
+**32 / PASS / Development Plan revision 1 (27 December 2026)**
+
+MaintenanceService and OpenController resolve the Phase 31 route in the
+background. The row menu and drawer share the Installed dispatcher. Retry
+preserves the selected key and route. Duplicate requests are suppressed.
+Blocked targets lose Open. Stale, ambiguous and unverified candidates are
+excluded. Only the system dpkg GNOME Text Editor 50.1-0ubuntu0.1 amd64
+route qualifies. The B1 preview support matrix remains unchanged.
+
+All 152 tests passed including GTK, native inventory, failure feedback,
+retry and wrong-copy checks. Built 0.1.0~dev0+phase32 and installed it in
+a disposable offline QEMU Ubuntu 26.04 amd64 guest. Ran the scenario below
+as UID 1000 with the installed Python modules and GTK Broadway on :11.
+The drawer started a separate editor with the expected executable inode
+and UID throughout ten seconds while the test retained the editor bus name.
+Guest reported GATE_OK. Optional Aspell and Hunspell libraries were absent.
+Spelling functionality was outside the check.
+
+```bash
+APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:84 GTK_A11Y=none GSETTINGS_BACKEND=memory .venv/bin/python -m unittest discover -s tests -v
+python3 packaging/debian/build.py --version 0.1.0~dev0+phase32 --output /tmp/appdesk32
+PYTHONPATH=/usr/share/appdesk dbus-run-session --config-file=/launch-bus.conf -- python3 -B /launch.py --ui
+```
+
+Next eligible ID is 33, vetted upstream mappings with provenance,
+review version and revocation.

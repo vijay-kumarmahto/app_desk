@@ -66,6 +66,12 @@ def _spawn(fd):
 
 
 class LinuxLauncher:
+    def supports(self, item):
+        return (item.verified and item.state is InstallationState.INSTALLED
+                and item.key == _KEY and item.scope == "system" and item.input_format == "deb"
+                and item.version == _VERSION and item.revision == _VERSION
+                and _DESKTOP.name in item.verified_aliases and not item.metadata.protection)
+
     def resolve(self, item, *, stale, cancelled=lambda: False) -> LaunchRoute | LaunchResult:
         return self._check(item, stale, cancelled, None)
 
@@ -80,10 +86,7 @@ class LinuxLauncher:
         timeout = LaunchResult(item.key, LaunchStatus.TIMED_OUT, "Launch verification timed out. Retry.")
         if cancelled():
             return aborted
-        if (stale or not item.verified or item.state is not InstallationState.INSTALLED
-                or item.key != _KEY or item.scope != "system" or item.input_format != "deb"
-                or item.version != _VERSION or item.revision != _VERSION
-                or _DESKTOP.name not in item.verified_aliases or item.metadata.protection):
+        if stale or not self.supports(item):
             return blocked
         env = probe_environment("host", item.generation, {})
         if env.environment != "host" or not env.uid or os.getresuid() != (env.uid,) * 3:
