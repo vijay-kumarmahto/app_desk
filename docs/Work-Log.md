@@ -935,3 +935,40 @@ APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY
 
 Next eligible ID is 34, grouping distinct active keys in duplicates.py with
 labeled out-of-filter copies and weak matches kept separate.
+
+## Phase 34 — Duplicate grouping and weak matches
+
+**34 / PASS / Development Plan revision 1 (27 December 2026)**
+
+application/duplicates.py exposes DuplicateCopy, DuplicateGroup, PossibleMatch,
+DuplicateReport and DuplicateService(mappings).compare(records, criteria).
+Confirmed groups contain at least two distinct active keys sharing a stable
+upstream identity or active reviewed mapping across roots, providers, branches
+and parallel slots. Filtered keys are entry points; related copies outside the
+criteria remain in the group with in_filter=False. Same-name units with
+different or missing identities become separate PossibleMatch advisories with
+their reasons and mapping evidence. A weak link references the confirmed
+groups as subjects and never merges them. Copy running state is explicitly
+unknown until independent process evidence exists.
+
+Inactive residual, candidate and unverified rows are excluded; duplicate keys
+must agree. Mapping revocation removes confirmed grouping and leaves a possible
+match with the revocation reason. Ordering is deterministic and comparison
+writes nothing. Remaining limitation: no presentation view or menu route, no
+storage footprint union, no running-state provider and no removal choices.
+
+Changed paths: src/appdesk/application/duplicates.py, tests/test_duplicates.py
+and docs/Work-Log.md. Reusable interfaces: DuplicateService(mappings), compare(
+records, criteria), DuplicateReport.groups, DuplicateReport.possible_matches,
+DuplicateCopy.in_filter/out_of_filter, DuplicateGroup.kind, PossibleMatch.kind.
+
+Ubuntu 26.04.1, Python 3.14.4, GTK Broadway :88 with native providers. Focused
+tests passed 10/10. The complete suite passed 171/171 with zero skips.
+
+```bash
+.venv/bin/python -m unittest discover -s tests -p 'test_duplicates.py' -v
+APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:88 GTK_A11Y=none GSETTINGS_BACKEND=memory .venv/bin/python -m unittest discover -s tests
+```
+
+Next eligible ID is 35, opening duplicate comparison from the menu and
+restoring the prior Installed view with filters and focus.
