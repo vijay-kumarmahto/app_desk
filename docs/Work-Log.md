@@ -668,3 +668,38 @@ export APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_
 ```
 
 Next eligible ID is 27, Flatpak declared and effective permission evidence.
+
+## Phase 27 — Flatpak permission evidence
+
+**27 / PASS / Development Plan revision 1 (27 December 2026)**
+
+bootstrap.py registers flatpak/permissions.py read_permissions(item, cancelled)
+with DetailsService. The reader validates installation, full ref and commit,
+reads deployment metadata through libflatpak and checks the ref and commit
+returned with the CLI's merged static policy. It reads applicable global and
+per-app overrides separately. domain/software.py stores PermissionEvidence.
+presentation/installed/details.py labels the sources and retains conflicting
+directives. Missing evidence, portal grants and runtime access stay unknown.
+The reader does not modify permissions or launch apps.
+
+Ubuntu 26.04.1, GTK Broadway :84. tests/test_flatpak_permissions.py and
+tests/test_gui.py cover conflicts, missing and malformed evidence, cancellation,
+wrong roots, changed commits and the drawer. Focused tests passed 15/15.
+The full suite passed 131/131 on the host and 131/131 with isolated Flatpak
+1.16.6 libraries and a populated user root. The temporary system root was
+absent. Named system targeting was checked with fixtures.
+
+```bash
+export APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:84 GTK_A11Y=none GSETTINGS_BACKEND=memory
+.venv/bin/python -m unittest discover -s tests -v -k flatpak_permissions -k details -k architecture
+.venv/bin/python -m unittest discover -s tests -v
+```
+
+Ubuntu packages were extracted under /tmp/appdesk27-native using the Phase 22
+environment layout. A data-only org.example.AppDeskTest user deployment
+requested network and home:ro. A temporary user override removed network
+and set home to read-write. Direct checks with the extracted executable
+confirmed all three observations. With an absent executable the declaration
+remained and effective access was unknown. No host packages were installed.
+
+Next eligible ID is 28, the read-only preview packaging and VM verification gate.

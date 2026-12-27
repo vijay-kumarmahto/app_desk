@@ -866,3 +866,39 @@ class ShellTest(unittest.TestCase):
         self.assertNotIn("private failure", drawer.notice.get_text())
         window.stack.set_visible_child_name("updates")
         self.wait_until(lambda: drawer.item is None)
+
+    def test_flatpak_permissions_drawer_keeps_conflicts_and_unknowns(self):
+        from dataclasses import replace
+        from unittest.mock import Mock
+        from appdesk.application.details import DetailsService
+        from appdesk.domain.evidence import Coverage, ReadPage
+        from appdesk.domain.software import Metadata, PermissionEvidence
+        from appdesk.infrastructure.persistence.preferences import Preferences
+        from appdesk.presentation.main_window import MainWindow
+        from test_inventory_filters import item
+
+        row = item("Editor", "flatpak", "user", "Application", "flatpak")
+        row = replace(row, key=replace(row.key, native_instance="app/org.example.Editor/amd64/stable"))
+        service = Mock(partition=row.key.partition)
+        service.discover.return_value = ReadPage(row.key.partition, 1, "all", Coverage.COMPLETE, (row,))
+        evidence = PermissionEvidence("Shared: network", "Shared: ipc", (("User app", "Shared: !network"),))
+        reader = Mock(side_effect=[Metadata(permissions=evidence),
+                                   Metadata(permissions=replace(evidence, effective=None, overrides=()))])
+        window = MainWindow(self.app, Preferences(), service, DetailsService({"flatpak": reader}))
+        self.addCleanup(window.destroy)
+        window.present()
+        window.stack.set_visible_child_name("installed")
+        page = window.stack.get_visible_child()
+        self.wait_for_inventory(page)
+        page.table.emit("activate", 0)
+        fields = page.drawer.fields
+        self.wait_until(lambda: not page.drawer.notice.get_visible())
+        self.assertIn("requested", fields["Declared access"].get_subtitle())
+        self.assertIn("ipc", fields["Effective access"].get_subtitle())
+        self.assertIn("User app · Shared: !network", fields["Overrides"].get_subtitle())
+        self.assertEqual(fields["Camera"].get_subtitle(), "Unknown")
+        page.table.emit("activate", 0)
+        self.wait_until(lambda: not page.drawer.notice.get_visible())
+        self.assertIn("network", fields["Declared access"].get_subtitle())
+        self.assertIn("Unknown", fields["Effective access"].get_subtitle())
+        self.assertNotIn("!network", fields["Overrides"].get_subtitle())

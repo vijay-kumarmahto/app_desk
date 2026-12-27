@@ -13,6 +13,14 @@ def optional_bytes(value: object) -> int | None:
 
 
 @dataclass(frozen=True, slots=True)
+class PermissionEvidence:
+    """Independent Flatpak observations. None means no reliable evidence."""
+    declared: str | None
+    effective: str | None
+    overrides: tuple[tuple[str, str | None], ...]
+
+
+@dataclass(frozen=True, slots=True)
 class Metadata:
     description: str | None = None
     publisher: str | None = None
@@ -23,6 +31,7 @@ class Metadata:
     dependencies: str | None = None
     pre_dependencies: str | None = None
     protection: str | None = None
+    permissions: PermissionEvidence | None = None
 
 
 class InstallationState(Enum):

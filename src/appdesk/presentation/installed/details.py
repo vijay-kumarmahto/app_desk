@@ -47,7 +47,8 @@ class DetailsDrawer:
             ("Storage", ("Installed payload", "Data", "Cache", "Configuration", "Attributable total")),
             ("Locations", ("Installation path", "Executable", "Data path", "Cache path",
                            "Configuration path")),
-            ("Access", ("Permissions",)),
+            ("Access", ("Permissions", "Declared access", "Effective access", "Overrides",
+                        "Camera", "Microphone", "Location", "Elevated privileges")),
         )
         for title, names in groups:
             group = Adw.PreferencesGroup(title=title)
@@ -94,6 +95,10 @@ class DetailsDrawer:
         self.scroll.get_vadjustment().set_value(0)
         self._set(dict.fromkeys(self.fields))
         root = item.key.partition
+        flatpak = root.provider == "flatpak" and item.key.native_instance.startswith("app/")
+        for name in ("Declared access", "Effective access", "Overrides", "Camera", "Microphone",
+                     "Location", "Elevated privileges"):
+            self.fields[name].set_visible(flatpak)
         self.fields["Parallel slot"].set_visible(bool(item.key.parallel_slot))
         self._set({
             "Environment": root.environment, "Parallel slot": item.key.parallel_slot,
@@ -137,6 +142,17 @@ class DetailsDrawer:
                    "License": data.license, "Website": data.website,
                    "Dependencies": data.dependencies, "Pre-dependencies": data.pre_dependencies,
                    "System protection": data.protection})
+        evidence = data.permissions
+        if evidence:
+            overrides = "\n\n".join(f"{label} · {policy or 'Unknown'}"
+                                      for label, policy in evidence.overrides)
+            self._set({
+                "Permissions": ("Static Flatpak policy. Portal grants and runtime access are unknown. "
+                                "A ! prefix removes access. Omitted entries do not prove denial."),
+                "Declared access": "Deployment metadata · requested\n" + (evidence.declared or "Unknown"),
+                "Effective access": "Flatpak info · merged policy\n" + (evidence.effective or "Unknown"),
+                "Overrides": "Flatpak override --show\n" + (overrides or "Unknown"),
+            })
         self._message()
 
     def reconcile(self, items, stale):

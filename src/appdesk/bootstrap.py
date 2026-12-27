@@ -71,5 +71,7 @@ def main() -> int:
     from .presentation.main_window import run
     from .application.details import DetailsService
     from .infrastructure.providers.debian.details import read_details
+    from .infrastructure.providers.flatpak.permissions import read_permissions
 
-    return run(Preferences(), inventory=build_sources(), details=DetailsService({"dpkg": read_details}))
+    details = DetailsService({"dpkg": read_details, "flatpak": read_permissions})
+    return run(Preferences(), inventory=build_sources(), details=details)
