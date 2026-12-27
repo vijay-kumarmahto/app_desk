@@ -43,7 +43,7 @@ class Coordinator:
         self.pending_receipt: Receipt | None = None
         self._observing: tuple[JournalStep, Plan] | None = None
 
-    def _review(self, intent: Intent) -> Plan | Block:
+    def review(self, intent: Intent) -> Plan | Block:
         plan = self.writer.plan(intent)
         if isinstance(plan, Block):
             return plan
@@ -52,9 +52,15 @@ class Coordinator:
         scope, evidence = self.assess(plan)
         return prepare_review(intent, plan, scope=scope, evidence=evidence)
 
+    def run_reviewed(self, reviewed: Plan):
+        """Worker entry after asynchronous confirmation. Never substitute a new plan."""
+        if reviewed.optional_data:
+            return Block("Optional cleanup requires a separate step.")
+        return self.run(reviewed.intent, lambda current: current == reviewed)
+
     def run(self, intent: Intent, confirm: Callable[[Plan], bool]
             ) -> Block | Reservation | Rejected | Terminal | Uncertain | Receipt:
-        plan = self._review(intent)
+        plan = self.review(intent)
         if isinstance(plan, Block):
             return plan
         if confirm(plan) is not True:
@@ -85,7 +91,7 @@ class Coordinator:
             if (self.gate.holds(op)
                     and approved.valid_for(plan, session_id=self.session_id, now=self.clock())
                     and self.authorize(approved) is True):
-                current = self._review(intent)
+                current = self.review(intent)
                 permitted = (isinstance(current, Plan) and self.gate.holds(op)
                              and approved.valid_for(current, session_id=self.session_id,
                                                     now=self.clock()))

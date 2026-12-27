@@ -101,6 +101,24 @@ class CoordinatorTest(unittest.TestCase):
         self.assertEqual(len(self.writer.calls), 1)
         self.assertTrue(self.gate.try_acquire("next"))
 
+    def test_review_without_confirmation_creates_no_intent(self):
+        self.assertEqual(self.coordinator.review(self.intent), self.plan)
+        self.assertEqual(self.stored(), [])
+        self.assertFalse(self.writer.calls)
+        self.assertFalse(self.gate.holds("op"))
+
+    def test_dialog_confirmation_cannot_authorize_a_replacement_plan(self):
+        reviewed = self.coordinator.review(self.intent)
+        self.writer.resolved = replace(self.plan, revision="r2")
+        self.assertIsInstance(self.coordinator.run_reviewed(reviewed), Rejected)
+        self.assertEqual(self.stored(), [])
+        self.assertFalse(self.writer.calls)
+
+    def test_dialog_confirmation_runs_exact_review(self):
+        reviewed = self.coordinator.review(self.intent)
+        self.assertEqual(self.coordinator.run_reviewed(reviewed), Terminal(Outcome.SUCCESS))
+        self.assertEqual(len(self.writer.calls), 1)
+
     def test_decline_and_protection_do_not_write(self):
         self.assertIsInstance(self.coordinator.run(self.intent, lambda plan: False), Rejected)
         self.evidence.clear()
