@@ -1314,3 +1314,29 @@ APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY
 ```
 
 Next eligible ID is 42, single-target operation contracts and approval validity.
+
+## Phase 42 — Single-target transaction contracts
+
+**42 / PASS / Development Plan revision 1**
+
+`domain/operations.py` adds immutable Intent, Effect, Plan, ApprovedPlan,
+Receipt and outcome values. `ApprovedPlan.valid_for(current, *, session_id, now)`
+requires the exact reviewed plan and live monotonic window. The caller must
+provide fresh resolved state, a per-launch session ID and monotonic seconds.
+`application/ports/transactions.py` defines TransactionPort.plan/apply/observe
+and a separate CancellationPort.cancel. No writer, authorization or dispatch
+is enabled. Enforcement by native providers remains untested.
+
+`tests/contracts/test_transactions.py` covers changed origin, revision, owner,
+expiry, session and effects, plus rejection of preview consent and mutable
+inputs. Five contract and five identity tests passed. Sandbox socket checks
+failed. All 214 tests passed with native access and isolated GTK Broadway
+(session log /tmp/appdesk42-native.log).
+
+```bash
+.venv/bin/python -m unittest discover -s tests -p test_transactions.py
+.venv/bin/python -m unittest discover -s tests -p test_identity.py
+APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:17 GTK_A11Y=none GSETTINGS_BACKEND=memory .venv/bin/python -W ignore::DeprecationWarning -m unittest discover -s tests -v
+```
+
+Next eligible ID is 43, protection and planning checks against fixture plans.
