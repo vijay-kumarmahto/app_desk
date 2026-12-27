@@ -1399,3 +1399,38 @@ APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY
 ```
 
 Next eligible ID is 45, atomic journal persistence and guarded transitions.
+
+## Phase 45 — Atomic operation journal
+
+**45 / PASS / Development Plan revision 1**
+
+`application/ports/persistence.py` defines Journal and immutable step values.
+`infrastructure/persistence/journal.py` implements SQLiteJournal(db) with
+save_review(steps, approved_utc=...), advance(step, expected_phase, result)
+and load_unfinished(). Use a dedicated open_state() connection. Migration
+`state/002_journal.sql` adds ordered steps, target manifests and an unfinished
+index. sqlite.py checks for broken references and missing targets on open.
+Phase and generation comparisons reject stale transitions, including retries
+after returning to the same phase. Results and closure commit together.
+
+Only typed outcomes and bounded identifiers are accepted for durable evidence.
+Session IDs, authorization fields and raw diagnostics are excluded. Providers
+must supply nonsecret identifiers, including lifecycle IDs and reconnectable
+job references. Opaque credentials cannot be distinguished from ordinary IDs
+by syntax alone. No dispatch or automatic recovery is enabled.
+
+Eight journal, eight state and three architecture tests passed. The SQLite
+page limit produced SQLITE_FULL after the first target insert and both tables
+rolled back. Tests also cover receipt reopen, duplicate transitions, excluded
+secrets and state upgrades. Updated preview package checks for schema v2.
+All 238 tests passed with GTK Broadway and native checks (session log
+/tmp/appdesk45-native.log).
+
+```bash
+.venv/bin/python -m unittest discover -s tests -p test_journal.py
+.venv/bin/python -m unittest discover -s tests -p test_state.py
+.venv/bin/python -m unittest discover -s tests -p test_architecture.py
+APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:17 GTK_A11Y=none GSETTINGS_BACKEND=memory .venv/bin/python -W ignore::DeprecationWarning -m unittest discover -s tests -v
+```
+
+Next eligible ID is 46, exclusive change ownership and duplicate click handling.

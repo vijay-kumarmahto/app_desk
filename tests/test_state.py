@@ -37,7 +37,7 @@ class StateTest(unittest.TestCase):
         with closing(sqlite.open_state()) as db:
             self.assertEqual(db.execute("SELECT store_id FROM state_identity").fetchone(), (identity,))
             for pragma, value in (("foreign_keys", 1), ("synchronous", 2),
-                                  ("journal_mode", "delete"), ("user_version", 1)):
+                                  ("journal_mode", "delete"), ("user_version", 2)):
                 self.assertEqual(db.execute(f"PRAGMA {pragma}").fetchone(), (value,))
         with self.assertRaises(sqlite.StateUnavailable):
             self.initialize()
@@ -109,13 +109,13 @@ class StateTest(unittest.TestCase):
 
     def test_migration_backup_and_rollback(self):
         self.initialize()
-        script = self.root / "002_test.sql"
+        script = self.root / "003_test.sql"
         script.write_text("CREATE TABLE pending (id INTEGER); INVALID SQL;")
         with patch.object(sqlite, "_STATE_MIGRATIONS", self.root), patch.object(
                 sqlite, "_STATE_SCRIPTS", (*sqlite._STATE_SCRIPTS, script.name)):
             with self.assertRaises(sqlite.StateUnavailable):
                 sqlite.open_state()
-        self.assertTrue(self.path.with_suffix(".v1.bak").is_file())
+        self.assertTrue(self.path.with_suffix(".v2.bak").is_file())
         with closing(sqlite.open_state()) as db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (1,))
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (2,))
             self.assertFalse(db.execute("SELECT name FROM sqlite_schema WHERE name='pending'").fetchall())

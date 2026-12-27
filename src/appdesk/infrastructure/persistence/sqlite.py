@@ -137,7 +137,7 @@ def _open_cache() -> sqlite3.Connection:
 
 
 _STATE_MIGRATIONS = _MIGRATIONS.parent / "state"
-_STATE_SCRIPTS = ("001_initial.sql",)
+_STATE_SCRIPTS = ("001_initial.sql", "002_journal.sql")
 
 
 class StateUnavailable(RuntimeError):
@@ -210,6 +210,16 @@ def _connect_state(path: Path, store_id: str, *, initialize: bool) -> sqlite3.Co
             script = _STATE_MIGRATIONS / _STATE_SCRIPTS[index]
             db.executescript(script.read_text(encoding="utf-8"))
             db.execute(f"PRAGMA user_version = {index + 1}")
+        if len(_STATE_SCRIPTS) >= 2:
+            db.execute("SELECT operation_id, step_no, phase, generation FROM step LIMIT 0")
+            db.execute("SELECT operation_id, step_no, target_id FROM target LIMIT 0")
+            if db.execute("PRAGMA foreign_key_check").fetchone() is not None:
+                raise StateUnavailable("Invalid journal references.")
+            if db.execute("""
+                SELECT 1 FROM step LEFT JOIN target USING (operation_id, step_no)
+                WHERE target_id IS NULL LIMIT 1
+            """).fetchone():
+                raise StateUnavailable("Incomplete journal manifest.")
         if initialize:
             db.execute("INSERT INTO state_identity VALUES (1, ?)", (store_id,))
         db.execute("COMMIT")

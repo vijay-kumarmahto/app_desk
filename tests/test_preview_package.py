@@ -46,6 +46,7 @@ class PreviewPackageTest(unittest.TestCase):
             "cache/002_inventory_indexes.sql",
             "cache/003_inventory_publication.sql",
             "state/001_initial.sql",
+            "state/002_journal.sql",
         })
         check = """import sys
 sys.path.insert(0, sys.argv[1])
