@@ -39,7 +39,14 @@ class PreviewPackageTest(unittest.TestCase):
             if path.is_file():
                 self.assertIn(path.suffix, {".py", ".sql"})
                 self.assertEqual(path.stat().st_mode & 0o7777, 0o644)
-        self.assertEqual(len(list(payload.rglob("*.sql"))), 3)
+        migrations = payload / "appdesk/infrastructure/persistence/migrations"
+        self.assertEqual({path.relative_to(migrations).as_posix()
+                          for path in payload.rglob("*.sql")}, {
+            "cache/001_initial.sql",
+            "cache/002_inventory_indexes.sql",
+            "cache/003_inventory_publication.sql",
+            "state/001_initial.sql",
+        })
         check = """import sys
 sys.path.insert(0, sys.argv[1])
 from appdesk.bootstrap import main
@@ -59,7 +66,7 @@ path = cache_path()
 path.parent.mkdir(mode=0o700, parents=True)
 path.touch(mode=0o600)
 db = sqlite3.connect(path)
-db.executescript(next(Path(sys.argv[1]).rglob("001_initial.sql")).read_text())
+db.executescript(next(Path(sys.argv[1]).rglob("cache/001_initial.sql")).read_text())
 db.execute("PRAGMA user_version = 1")
 db.close()
 db = open_cache()

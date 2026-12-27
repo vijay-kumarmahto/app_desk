@@ -25,7 +25,7 @@ def build(output, version=None):
         (stage / "DEBIAN/control").write_text(control.replace(f"Version: {original}", f"Version: {version}"))
         files = {DEBIAN / "appdesk": "usr/bin/appdesk",
                  ROOT / "packaging/desktop/appdesk.desktop": "usr/share/applications/appdesk.desktop"}
-        for pattern in ("**/*.py", "infrastructure/persistence/migrations/cache/*.sql"):
+        for pattern in ("**/*.py", "infrastructure/persistence/migrations/*/*.sql"):
             for source in (ROOT / "src/appdesk").glob(pattern):
                 files[source] = Path("usr/share/appdesk") / source.relative_to(ROOT / "src")
         for source, relative in files.items():

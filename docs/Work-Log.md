@@ -1367,3 +1367,35 @@ APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY
 ```
 
 Next eligible ID is 44, private durable state and lost-state handling.
+
+## Phase 44 — Durable state initialization and loss detection
+
+**44 / PASS / Development Plan revision 1**
+
+`infrastructure/persistence/sqlite.py` adds state_path() and caller-owned
+open_state(*, initialize=False). Use initialize=True only for confirmed first use.
+Never retry StateUnavailable as setup. The state identity in migrations/state
+must match the private XDG config marker. Missing, mismatched, unsafe or newer
+state pauses writes without rebuilding. If both locations disappear, only
+external confirmation can distinguish first use from loss. Browsing remains
+independent. No journal, native writer or startup initialization was enabled.
+
+Linux mount checks allow ext4, XFS and Btrfs for state and config. Only ext4
+was exercised directly (temporary workspace setup and reopen, quick_check OK).
+Tests simulate other mount types. SQLite uses FULL synchronization, rollback
+journaling, foreign keys, bounded busy handling and backups before upgrades.
+pyproject.toml and packaging/debian/build.py include the state migration.
+
+Eight state tests and 11 cache tests passed. Updated test_preview_package.py
+to verify both migration sets and select the cache fixture explicitly after
+the old SQL count failed. All 230 tests passed on isolated GTK Broadway with
+native checks enabled (session log /tmp/appdesk44-native.log).
+
+```bash
+.venv/bin/python -m unittest discover -s tests -p test_state.py
+.venv/bin/python -m unittest discover -s tests -p test_cache.py
+.venv/bin/python -m unittest discover -s tests -p test_preview_package.py
+APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:17 GTK_A11Y=none GSETTINGS_BACKEND=memory .venv/bin/python -W ignore::DeprecationWarning -m unittest discover -s tests -v
+```
+
+Next eligible ID is 45, atomic journal persistence and guarded transitions.

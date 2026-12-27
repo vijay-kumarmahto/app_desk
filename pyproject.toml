@@ -20,4 +20,4 @@ where = ["src"]
 include = ["appdesk", "appdesk.*"]
 
 [tool.setuptools.package-data]
-"appdesk.infrastructure.persistence" = ["migrations/cache/*.sql"]
+"appdesk.infrastructure.persistence" = ["migrations/cache/*.sql", "migrations/state/*.sql"]

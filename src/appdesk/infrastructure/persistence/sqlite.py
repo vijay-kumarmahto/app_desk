@@ -1,11 +1,12 @@
-"""Open the disposable inventory cache independently of durable application state."""
+"""Independent disposable inventory cache and durable operation state."""
 
-from contextlib import closing
+from contextlib import ExitStack, closing
 import fcntl
 import os
 from pathlib import Path
 import sqlite3
 import stat
+from uuid import uuid4
 from threading import Lock
 from tempfile import TemporaryDirectory, mkdtemp
 
@@ -31,7 +32,7 @@ def _check_files(path: Path):
             continue
         if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
                 or info.st_nlink != 1 or info.st_mode & 0o077):
-            raise PermissionError(f"Unsafe cache file: {file}")
+            raise PermissionError(f"Unsafe database file: {file}")
 
 
 def _backup(path: Path, version: int):
@@ -133,3 +134,131 @@ def _open_cache() -> sqlite3.Connection:
         return _open(path)
     finally:
         os.close(fd)
+
+
+_STATE_MIGRATIONS = _MIGRATIONS.parent / "state"
+_STATE_SCRIPTS = ("001_initial.sql",)
+
+
+class StateUnavailable(RuntimeError):
+    """Pause changes and retain read-only browsing until state is reconciled."""
+
+
+def state_path() -> Path:
+    root = Path(os.environ.get("XDG_STATE_HOME", ""))
+    if not root.is_absolute():
+        root = Path.home() / ".local" / "state"
+    return root / "appdesk" / "state.db"
+
+
+def _state_marker() -> Path:
+    root = Path(os.environ.get("XDG_CONFIG_HOME", ""))
+    if not root.is_absolute():
+        root = Path.home() / ".config"
+    return root / "appdesk" / "state-id"
+
+
+def _filesystem(fd: int) -> str:
+    """Use Linux mount IDs so bind mounts and escaped paths are unambiguous."""
+    fields = Path(f"/proc/self/fdinfo/{fd}").read_text().splitlines()
+    mount = next((line.split()[1] for line in fields if line.startswith("mnt_id:")), None)
+    with open("/proc/self/mountinfo", encoding="utf-8", errors="replace") as mounts:
+        for line in mounts:
+            if line.partition(" ")[0] == mount:
+                return line.split(" - ", 1)[1].split()[0]
+    raise StateUnavailable("Cannot establish the state filesystem type.")
+
+
+def _directory(path: Path, *, private: bool, initialize: bool) -> int:
+    if initialize:
+        path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd = os.open(path, os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        info = os.fstat(fd)
+        if info.st_uid != os.geteuid() or info.st_mode & (0o077 if private else 0o022):
+            raise StateUnavailable(f"Unsafe directory ownership or access: {path}")
+        if _filesystem(fd) not in {"ext4", "xfs", "btrfs"}:
+            raise StateUnavailable(f"Trusted local storage required: {path}")
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def _connect_state(path: Path, store_id: str, *, initialize: bool) -> sqlite3.Connection:
+    # mode=rw prevents SQLite from silently creating a replacement during reopen.
+    db = sqlite3.connect(path.as_uri() + "?mode=rw", uri=True, timeout=1, autocommit=True)
+    try:
+        db.execute("PRAGMA trusted_schema = OFF")
+        db.execute("PRAGMA foreign_keys = ON")
+        db.execute("PRAGMA synchronous = FULL")
+        if db.execute("PRAGMA journal_mode").fetchone() != ("delete",):
+            raise StateUnavailable("Unsupported state journal mode.")
+        db.execute("BEGIN IMMEDIATE")
+        version = db.execute("PRAGMA user_version").fetchone()[0]
+        if version < 0 or version > len(_STATE_SCRIPTS) or (version == 0) != initialize:
+            raise StateUnavailable(f"Unsupported state schema version {version}.")
+        if db.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
+            raise StateUnavailable("State integrity check failed.")
+        if not initialize:
+            rows = db.execute("SELECT singleton, store_id FROM state_identity").fetchall()
+            if rows != [(1, store_id)]:
+                raise StateUnavailable("State identity changed. Reconciliation required.")
+            if version < len(_STATE_SCRIPTS):
+                _backup(path, version)
+        for index in range(version, len(_STATE_SCRIPTS)):
+            script = _STATE_MIGRATIONS / _STATE_SCRIPTS[index]
+            db.executescript(script.read_text(encoding="utf-8"))
+            db.execute(f"PRAGMA user_version = {index + 1}")
+        if initialize:
+            db.execute("INSERT INTO state_identity VALUES (1, ?)", (store_id,))
+        db.execute("COMMIT")
+        db.autocommit = sqlite3.LEGACY_TRANSACTION_CONTROL
+        return db
+    except BaseException:
+        db.close()
+        raise
+
+
+def open_state(*, initialize: bool = False) -> sqlite3.Connection:
+    """Return caller-owned state. Only explicitly confirmed first use may initialize.
+
+    Never retry a failed open with initialize=True. Missing or inconsistent
+    evidence (including a partially completed setup) requires reconciliation.
+    """
+    if type(initialize) is not bool:
+        raise TypeError("initialize must be explicit")
+    path, marker = state_path(), _state_marker()
+    try:
+        with ExitStack() as stack:
+            directory = _directory(path.parent, private=True, initialize=initialize)
+            stack.callback(os.close, directory)
+            config = _directory(marker.parent, private=False, initialize=initialize)
+            stack.callback(os.close, config)
+            fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            _check_files(path)
+            _check_files(marker)
+            if initialize:
+                if (any(Path(str(path) + suffix).exists() for suffix in ("", *_SIDECARS))
+                        or any(path.parent.glob("state.v*.bak"))):
+                    raise StateUnavailable("Existing state evidence prevents initialization.")
+                store_id = uuid4().hex
+                flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+                with os.fdopen(os.open(marker, flags, 0o600), "wb") as output:
+                    output.write(store_id.encode("ascii"))
+                    output.flush()
+                    os.fsync(output.fileno())
+                os.fsync(config)
+                path.touch(mode=0o600, exist_ok=False)
+                os.fsync(directory)
+            else:
+                if marker.stat().st_size != 32 or not path.stat().st_size:
+                    raise StateUnavailable("Incomplete state. Reconciliation required.")
+                store_id = marker.read_text(encoding="ascii")
+            # A mounted file can differ from its otherwise trusted parent.
+            for file, parent in ((path, directory), (marker, config)):
+                if file.stat().st_dev != os.fstat(parent).st_dev:
+                    raise StateUnavailable(f"Unexpected storage location: {file}")
+            return _connect_state(path, store_id, initialize=initialize)
+    except (OSError, sqlite3.Error, UnicodeError) as error:
+        raise StateUnavailable("State unavailable. Pause changes and verify storage.") from error
