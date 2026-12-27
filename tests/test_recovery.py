@@ -18,6 +18,9 @@ from appdesk.domain.operations import (
 )
 from appdesk.domain.protection import EffectEvidence, ScopeGuarantee
 from appdesk.domain.software import Metadata
+from appdesk.infrastructure.linux.authorization import (
+    Peer, PolicyDecision, Resolution, SimulatedAuthorizationService,
+)
 from appdesk.infrastructure.persistence import sqlite
 from appdesk.infrastructure.persistence.journal import SQLiteJournal
 
@@ -54,10 +57,16 @@ def interrupt(point, calls):
 
     with patch.object(sqlite, "_filesystem", return_value="ext4"), change_session() as gate:
         with closing(sqlite.open_state()) as db:
+            writer = Writer()
+            service = SimulatedAuthorizationService(
+                writer, binding="fixture", peer=lambda: Peer("user", "host", "connection"),
+                resolve=lambda op: Resolution(writer.plan(INTENT), ScopeGuarantee.EXACT,
+                                              {EFFECT: EffectEvidence(KEY, Metadata(), False)}),
+                policy=lambda peer, plan: PolicyDecision.ALLOW, owns=gate.holds, clock=lambda: 10)
             coordinator = Coordinator(
-                Writer(), SQLiteJournal(db), gate, binding="fixture",
+                service, SQLiteJournal(db), gate,
                 assess=lambda plan: (ScopeGuarantee.EXACT, {EFFECT: EffectEvidence(KEY, Metadata(), False)}),
-                authorize=lambda approved: checkpoint("reviewed"),
+                preflight=lambda approved: checkpoint("reviewed"),
                 verify=lambda plan, result: checkpoint("reconciling"),
                 invalidate=lambda intent: None, clock=lambda: 10)
             coordinator.run(INTENT, lambda plan: True)

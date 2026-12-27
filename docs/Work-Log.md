@@ -1589,3 +1589,37 @@ APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY
 ```
 
 Next eligible ID is 51, authorization boundary with a fake service.
+
+## Phase 51 — Service-side authorization checks
+
+**51 / PASS / Development Plan revision 1**
+
+`application/ports/transactions.py` adds AuthorizedTransactions. The coordinator
+in `application/operations/coordinator.py` accepts a bound service and advisory
+preflight. Only after committing dispatch pending does it call submit(approved).
+`infrastructure/linux/authorization.py` supplies SimulatedAuthorizationService.
+The service checks its own peer, operation resolution, protection evidence,
+ownership, session and expiry before and after a potentially blocking policy
+decision. Submission exceptions still require reconciliation.
+
+This in-process fixture models authenticated identity and independent provider
+resolution. It provides no OS privilege boundary. No native writer, password
+prompt or authorization token storage was added. Presentation source inspection
+found no password-entry references.
+
+All 26 coordinator, eight recovery, five transaction and eight protection tests
+passed. tests/test_coordinator.py covers service denial, a forged desktop allow,
+changed peer, protected removal, changed protection or content, lost ownership,
+expiry and unavailable policy with zero effects. tests/test_recovery.py runs
+its crash fixture through the service. All 289 tests passed on GTK Broadway
+with native read checks enabled (session log /tmp/appdesk51-native.log).
+
+```bash
+.venv/bin/python -m unittest discover -s tests -p test_coordinator.py
+.venv/bin/python -m unittest discover -s tests -p test_recovery.py
+.venv/bin/python -m unittest discover -s tests -p test_transactions.py
+.venv/bin/python -m unittest discover -s tests -p test_protection.py
+APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:17 GTK_A11Y=none GSETTINGS_BACKEND=memory .venv/bin/python -W ignore::DeprecationWarning -m unittest discover -s tests -v
+```
+
+Next eligible ID is 52, milestone crash, denial and cancellation scenarios.

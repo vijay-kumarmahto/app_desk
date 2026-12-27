@@ -1,15 +1,14 @@
-"""Single-step change sequencing. Only the pending-to-submit path calls apply."""
+"""Single-step change sequencing. Only the pending-to-submit path calls submit."""
 
 from collections.abc import Callable, Mapping
 from dataclasses import replace
 from datetime import UTC, datetime
 from time import monotonic
-from uuid import uuid4
 
 from appdesk.application.ports.persistence import (
     Journal, JournalStep, Phase, ReviewStep, Transition, Verification,
 )
-from appdesk.application.ports.transactions import TransactionPort
+from appdesk.application.ports.transactions import AuthorizedTransactions
 from appdesk.domain.operations import (
     ApprovedPlan, Block, Effect, Intent, Observation, Outcome, Plan, Receipt,
     Rejected, Terminal, Uncertain,
@@ -23,28 +22,27 @@ from .reservations import ChangeGate, Reservation
 class Coordinator:
     """One binding and one target. Run on the owner's serialized worker."""
 
-    def __init__(self, writer: TransactionPort, journal: Journal, gate: ChangeGate, *,
-                 binding: str,
+    def __init__(self, service: AuthorizedTransactions, journal: Journal, gate: ChangeGate, *,
                  assess: Callable[[Plan], tuple[ScopeGuarantee, Mapping[Effect, EffectEvidence]]],
-                 authorize: Callable[[ApprovedPlan], bool],
+                 preflight: Callable[[ApprovedPlan], bool],
                  verify: Callable[[Plan, Terminal], bool],
                  invalidate: Callable[[Intent], None],
                  clock: Callable[[], float] = monotonic):
-        self.writer = writer
+        self.service = service
         self.journal = journal
         self.gate = gate
-        self.binding = binding
+        self.binding = service.binding
         self.assess = assess
-        self.authorize = authorize
+        self.preflight = preflight
         self.verify = verify
         self.invalidate = invalidate
         self.clock = clock
-        self.session_id = uuid4().hex
+        self.session_id = service.session_id
         self.pending_receipt: Receipt | None = None
         self._observing: tuple[JournalStep, Plan] | None = None
 
     def review(self, intent: Intent) -> Plan | Block:
-        plan = self.writer.plan(intent)
+        plan = self.service.plan(intent)
         if isinstance(plan, Block):
             return plan
         if plan.optional_data:
@@ -86,11 +84,12 @@ class Coordinator:
                 or step.binding != self.binding or step.target != intent.target):
             raise RuntimeError("Unexpected durable review")
 
+        # Preflight can veto a request but cannot authorize a submission.
         permitted = False
         try:
             if (self.gate.holds(op)
                     and approved.valid_for(plan, session_id=self.session_id, now=self.clock())
-                    and self.authorize(approved) is True):
+                    and self.preflight(approved) is True):
                 current = self.review(intent)
                 permitted = (isinstance(current, Plan) and self.gate.holds(op)
                              and approved.valid_for(current, session_id=self.session_id,
@@ -108,7 +107,7 @@ class Coordinator:
             self._close(step, Terminal(Outcome.FAILED), Verification.REJECTED)
             return Rejected("Approval expired or ownership lost before submission.")
         try:
-            reply = self.writer.apply(approved)
+            reply = self.service.submit(approved)
         except Exception:
             return self._uncertain(step, intent)
         if isinstance(reply, Rejected):
@@ -139,7 +138,7 @@ class Coordinator:
 
     def _observe(self, step: JournalStep, plan: Plan):
         try:
-            observation = self.writer.observe(step.receipt)
+            observation = self.service.observe(step.receipt)
         except Exception:
             return self._uncertain(step, plan.intent)
         if not isinstance(observation, Observation) or observation.receipt != step.receipt:

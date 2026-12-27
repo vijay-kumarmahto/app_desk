@@ -18,6 +18,9 @@ from appdesk.domain.operations import (
 )
 from appdesk.domain.protection import EffectEvidence, ScopeGuarantee
 from appdesk.domain.software import Metadata
+from appdesk.infrastructure.linux.authorization import (
+    Peer, PolicyDecision, Resolution, SimulatedAuthorizationService,
+)
 from appdesk.infrastructure.persistence import sqlite
 from appdesk.infrastructure.persistence.journal import SQLiteJournal
 
@@ -74,10 +77,19 @@ class CoordinatorTest(unittest.TestCase):
             self.verified.append(reader.load_unfinished())
             return self.writer.effects == 1
 
+        self.peer = Peer("user", "host", "connection")
+        self.native = Resolution(self.plan, ScopeGuarantee.EXACT, self.evidence.copy())
+        self.policy = lambda peer, plan: PolicyDecision.ALLOW
+        self.now = 10
+        self.service = SimulatedAuthorizationService(
+            self.writer, binding="fixture", peer=lambda: self.peer,
+            resolve=lambda op: self.native if op == "op" else None,
+            policy=lambda peer, plan: self.policy(peer, plan),
+            owns=self.gate.holds, clock=lambda: self.now)
         self.coordinator = Coordinator(
-            self.writer, self.journal, self.gate, binding="fixture",
+            self.service, self.journal, self.gate,
             assess=lambda plan: (ScopeGuarantee.EXACT, self.evidence),
-            authorize=lambda approval: True, verify=verify,
+            preflight=lambda approval: True, verify=verify,
             invalidate=self.invalidated.append, clock=lambda: 10)
 
     def submit(self):
@@ -127,19 +139,121 @@ class CoordinatorTest(unittest.TestCase):
         self.assertFalse(self.writer.calls)
         self.assertEqual(self.writer.effects, 0)
 
-    def test_denied_authorization(self):
-        self.coordinator.authorize = lambda approval: False
+    def assert_service_rejects(self, *, unavailable=False):
+        reply = self.submit()
+        self.assertIsInstance(reply, Rejected)
+        self.assertEqual("unavailable" in reply.reason, unavailable)
+        self.assertEqual(self.stored(), [("closed", "failed", "rejected")])
+        self.assertEqual(self.writer.calls, [])
+        self.assertEqual(self.writer.effects, 0)
+        self.assertFalse(self.verified)
+
+    def test_service_denial_overrides_forged_desktop_permission(self):
+        requests = []
+
+        def deny(peer, plan):
+            requests.append((peer, plan, self.stored()))
+            return PolicyDecision.DENY
+
+        self.policy = deny
+        self.coordinator.preflight = lambda approved: True
+        self.assert_service_rejects()
+        self.assertEqual(requests, [
+            (self.peer, self.plan, [("dispatch_pending", None, None)])])
+
+    def test_boolean_is_not_a_service_decision(self):
+        self.assertIsInstance(self.service.submit(True), Rejected)
+        self.policy = lambda peer, plan: True
+        self.assert_service_rejects()
+
+    def test_protected_removal_appears_during_service_wait(self):
+        removal = Effect(EffectKind.REMOVAL, "base", "remove")
+
+        def wait(peer, plan):
+            changed = replace(plan, effects=plan.effects + (removal,))
+            key = replace(self.intent.target.key, native_instance="base")
+            evidence = {**self.evidence, removal: EffectEvidence(key, Metadata(), True)}
+            self.native = Resolution(changed, ScopeGuarantee.EXACT, evidence)
+            return PolicyDecision.ALLOW
+
+        self.policy = wait
+        self.assert_service_rejects()
+        self.assertIn(removal, self.native.plan.effects)
+
+    def test_service_rereads_protection_even_when_effects_match(self):
+        def wait(peer, plan):
+            self.native = replace(self.native, evidence={
+                plan.effects[0]: EffectEvidence(self.intent.target.key, Metadata(protection="held"), False)})
+            return PolicyDecision.ALLOW
+
+        self.policy = wait
+        self.assert_service_rejects()
+        self.assertEqual(self.native.plan, self.plan)
+        self.assertIsNone(self.evidence[self.plan.effects[0]].metadata.protection)
+
+    def test_service_rejects_changed_content_after_wait(self):
+        def wait(peer, plan):
+            self.native = replace(self.native, plan=replace(plan, content_id="different"))
+            return PolicyDecision.ALLOW
+
+        self.policy = wait
+        self.assert_service_rejects()
+
+    def test_service_rejects_actor_claim_before_prompt(self):
+        forged = replace(self.intent, actor="administrator")
+        self.intent = forged
+        self.writer.resolved = replace(self.plan, intent=forged)
+        self.native = replace(self.native, plan=self.writer.resolved)
+        prompts = []
+        self.policy = lambda peer, plan: prompts.append(peer)
+        self.assert_service_rejects()
+        self.assertFalse(prompts)
+
+    def test_connection_change_during_service_wait(self):
+        def wait(peer, plan):
+            self.peer = replace(peer, connection_id="different")
+            return PolicyDecision.ALLOW
+
+        self.policy = wait
+        self.assert_service_rejects()
+
+    def test_expiry_during_service_wait(self):
+        def wait(peer, plan):
+            self.now = plan.expires_at
+            return PolicyDecision.ALLOW
+
+        self.policy = wait
+        self.assert_service_rejects()
+
+    def test_lost_ownership_during_service_wait(self):
+        def wait(peer, plan):
+            self.gate.release("op")
+            return PolicyDecision.ALLOW
+
+        self.policy = wait
+        self.assert_service_rejects()
+
+    def test_unavailable_policy_fails_closed_without_recording_private_details(self):
+        def unavailable(peer, plan):
+            raise TimeoutError("private diagnostic")
+
+        self.policy = unavailable
+        self.assert_service_rejects(unavailable=True)
+        self.assertNotIn("private diagnostic", "".join(self.db.iterdump()))
+
+    def test_denied_preflight(self):
+        self.coordinator.preflight = lambda approval: False
         self.assertIsInstance(self.submit(), Rejected)
         self.assertEqual(self.stored(), [("closed", "skipped", "not_started")])
         self.assertEqual(self.writer.calls, [])
         self.assertTrue(self.gate.try_acquire("next"))
 
-    def test_change_during_authorization_requires_review(self):
+    def test_change_during_preflight_requires_review(self):
         def authorize(approval):
             self.writer.resolved = replace(self.plan, revision="r2")
             return True
 
-        self.coordinator.authorize = authorize
+        self.coordinator.preflight = authorize
         self.assertIsInstance(self.submit(), Rejected)
         self.assertFalse(self.writer.calls)
 
@@ -149,12 +263,12 @@ class CoordinatorTest(unittest.TestCase):
         self.assertFalse(self.writer.calls)
         self.assertEqual(self.stored(), [("closed", "failed", "rejected")])
 
-    def test_ownership_lost_during_authorization(self):
+    def test_ownership_lost_during_preflight(self):
         def authorize(approval):
             self.gate.release("op")
             return True
 
-        self.coordinator.authorize = authorize
+        self.coordinator.preflight = authorize
         self.assertIsInstance(self.submit(), Rejected)
         self.assertFalse(self.writer.calls)
         self.assertEqual(self.stored(), [("closed", "skipped", "not_started")])

@@ -50,3 +50,16 @@ class RecoveryReader(Protocol):
     def verify(self, step: JournalStep, result: Terminal) -> bool:
         """Independently check the reviewed postconditions against current state."""
         ...
+
+
+class AuthorizedTransactions(Protocol):
+    """One service connection. Submission accepts consent, never a client verdict."""
+
+    binding: str
+    session_id: str
+
+    def plan(self, intent: Intent) -> Plan | Block: ...
+
+    def submit(self, approved: ApprovedPlan) -> Rejected | Receipt | Terminal | Uncertain: ...
+
+    def observe(self, receipt: Receipt) -> Observation: ...
