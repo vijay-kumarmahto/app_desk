@@ -12,6 +12,7 @@ from appdesk.application.details import QuickAction, actions_for
 from appdesk.application.duplicates import DuplicateService
 from appdesk.application.inventory import InventoryCriteria, InventoryService, InventoryView, link_launchers, source_label
 from appdesk.application.sources import InventorySource, InventoryPage
+from appdesk.application.storage import StorageReport, analyze
 from appdesk.application.ports.discovery import InventoryScope
 from appdesk.domain.evidence import Coverage, ReadPage
 from appdesk.domain.identity import Partition
@@ -19,6 +20,7 @@ from ..jobs import ReadJobs
 from .details import DetailsDrawer
 from .duplicates import DuplicatesView
 from .launch import OpenController
+from .storage import StorageView
 from ..shared.filters import InventoryFilters
 
 
@@ -200,9 +202,15 @@ class InstalledPage(Adw.Bin):
             on_details=lambda key: self._dispatch(key, QuickAction.DETAILS),
         )
         self.duplicates_view = self.duplicates
+        self.storage_view = StorageView(
+            on_back=self.back_to_inventory,
+            on_refresh=self._refresh,
+            on_details=lambda key: self._dispatch(key, QuickAction.DETAILS),
+        )
         self.view_stack = Gtk.Stack(vexpand=True)
         self.view_stack.add_named(self.inventory_view, "inventory")
         self.view_stack.add_named(self.duplicates, "duplicates")
+        self.view_stack.add_named(self.storage_view, "storage")
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_top=18,
                       margin_start=36, margin_end=36, margin_bottom=24)
         box.append(self.filters)
@@ -243,7 +251,7 @@ class InstalledPage(Adw.Bin):
         focus = root.get_focus()
         if self._inventory_focus(focus):
             self._last_inventory_focus = focus
-            if (self.view_stack.get_visible_child_name() == "duplicates"
+            if (self.view_stack.get_visible_child_name() in ("duplicates", "storage")
                     and focus.is_ancestor(self.filters)):
                 self._return_focus = focus
 
@@ -259,8 +267,23 @@ class InstalledPage(Adw.Bin):
         self.view_stack.set_visible_child_name("duplicates")
         self.duplicates.back.grab_focus()
 
+    def show_storage(self, *_):
+        if self.view_stack.get_visible_child_name() == "storage":
+            return
+        root = self.get_root()
+        focus = root.get_focus() if root is not None else None
+        if self._inventory_focus(focus):
+            self._last_inventory_focus = focus
+        self._return_focus = self._last_inventory_focus
+        self.drawer.split.set_show_sidebar(False)
+        self.view_stack.set_visible_child_name("storage")
+        self._update_storage(self.filters.criteria(self.query),
+                             self._storage_notices(),
+                             pending=self._inventory_pending())
+        self.storage_view.back.grab_focus()
+
     def back_to_inventory(self, *_):
-        if self.view_stack.get_visible_child_name() != "duplicates":
+        if self.view_stack.get_visible_child_name() not in ("duplicates", "storage"):
             return None
         self.view_stack.set_visible_child_name("inventory")
         target, self._return_focus = self._return_focus, None
@@ -543,6 +566,8 @@ class InstalledPage(Adw.Bin):
         if self.stale:
             notices.append("Stale rows are from the last complete scan.")
         self._update_duplicates(criteria, notices, pending=pending)
+        if self.view_stack.get_visible_child_name() == "storage":
+            self._update_storage(criteria, notices, pending=pending)
         self.progress.set_text("     ".join(progress))
         self.warning.set_text("\n".join(notices))
         self.warning.set_visible(bool(notices))
@@ -571,6 +596,35 @@ class InstalledPage(Adw.Bin):
     def _update_duplicates(self, criteria, notices, *, pending=False):
         report = self.duplicate_service.compare(self._snapshot.values(), criteria)
         self.duplicates.render(
+            report,
+            notice="\n".join(notices),
+            pending=pending,
+            unavailable=not self.sources,
+        )
+
+    def _storage_notices(self):
+        notices = []
+        for state in self.sources:
+            report = state.report
+            if report is not None and not report.complete:
+                notices.append(f"{state.source.label}: {report.reason}")
+            if report:
+                notices.extend(f"{state.source.label}: {text}" for text in report.diagnostics)
+        if self.stale:
+            notices.append("Stale rows are from the last complete scan.")
+        return notices
+
+    def _inventory_pending(self):
+        return any(state.generation and state.report is None for state in self.sources)
+
+    def _update_storage(self, criteria, notices, *, pending=False):
+        if self.storage is not None and callable(getattr(self.storage, "analyze", None)):
+            report = self.storage.analyze(self._snapshot.values(), criteria)
+        else:
+            report = analyze(self._snapshot.values(), criteria, None)
+        if not isinstance(report, StorageReport):
+            report = analyze(self._snapshot.values(), criteria, None)
+        self.storage_view.render(
             report,
             notice="\n".join(notices),
             pending=pending,

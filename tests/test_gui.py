@@ -1286,3 +1286,112 @@ class ShellTest(unittest.TestCase):
         self.assertEqual(page.filters.scopes.selected, {"system"})
         self.wait_until(lambda: window.get_focus() == target)
         self.assertEqual(page.filters.sort.get_selected(), 0)
+
+    def test_storage_analysis_menu_breakdown_partial_and_details(self):
+        from dataclasses import replace
+        from unittest.mock import Mock
+        from appdesk.application.details import DetailsService
+        from appdesk.application.sources import InventorySource
+        from appdesk.application.storage import StorageService, StorageJoin, join_storage
+        from appdesk.domain.accounting import (
+            MeasurementMethod, MeasurementQuality, ResourceCategory, ResourceEvidence,
+        )
+        from appdesk.domain.evidence import Coverage, ReadPage
+        from appdesk.infrastructure.persistence.preferences import Preferences
+        from appdesk.presentation.main_window import MainWindow
+        from test_inventory_filters import item
+
+        mib = 1024 * 1024
+        alpha = replace(item("alpha", "flatpak", "user", "Application", "flatpak"),
+                        installed_bytes=120 * mib)
+        beta = replace(item("beta", "dpkg", "system", "System package", "deb"),
+                       installed_bytes=90 * mib)
+        shared = ResourceEvidence(
+            "scan-gui-40", "runtime:shared", ResourceCategory.SHARED_DEPENDENCY,
+            frozenset({alpha.key, beta.key}), 50 * mib,
+            MeasurementMethod.FILESYSTEM, MeasurementQuality.VERIFIED,
+        )
+        storage = StorageService()
+        joined = join_storage((alpha, beta), (shared,), scan_id="scan-gui-40")
+        storage.publish(joined)
+        sources = []
+        for label, row in (("Flatpak", alpha), ("Debian", beta)):
+            root = row.key.partition
+            service = Mock(partition=root)
+            service.discover.return_value = ReadPage(
+                root, 1, "all", Coverage.COMPLETE, (row,))
+            sources.append(InventorySource.single(label, service))
+        details = DetailsService(storage=storage)
+        window = MainWindow(self.app, Preferences(), tuple(sources), details, storage=storage)
+        self.addCleanup(window.destroy)
+        window.present()
+        window.stack.set_visible_child_name("installed")
+        page = window.stack.get_visible_child()
+        self.wait_until(lambda: all(state.report for state in page.sources))
+
+        model = window.menu.get_menu_model()
+        entries = {}
+        for index in range(model.get_n_items()):
+            label = model.get_item_attribute_value(index, "label", None).get_string()
+            action = model.get_item_attribute_value(index, "action", None).get_string()
+            entries[label] = action
+        self.assertEqual(entries["Storage analysis"], "win.storage")
+        self.assertNotIn("Storage analysis (unavailable)", entries)
+
+        target = page.filters.clear
+        target.grab_focus()
+        self.wait_until(lambda: window.get_focus() == target)
+        window.stack.set_visible_child_name("updates")
+        self.wait_until(lambda: window.stack.get_visible_child_name() == "updates")
+        self.assertTrue(window.activate_action("win.storage", None))
+        self.assertEqual(window.stack.get_visible_child_name(), "installed")
+        self.assertEqual(page.view_stack.get_visible_child_name(), "storage")
+        view = page.storage_view
+        self.wait_until(lambda: view.report is not None and view.report.has_scan)
+        report = view.report
+        self.assertEqual(report.exclusive_bytes, 210 * mib)
+        self.assertEqual(report.shared_bytes, 50 * mib)
+        self.assertEqual(view.consumer_keys, (alpha.key, beta.key))
+        self.assertEqual(
+            sum(group.total_bytes for group in view.source_section.groups),
+            report.total_bytes)
+        self.assertEqual(
+            sum(group.total_bytes for group in view.type_section.groups),
+            report.total_bytes)
+        self.assertIn("Shared (cross-source)",
+                      [group.label for group in view.source_section.groups])
+        self.assertIn("Shared (cross-type)",
+                      [group.label for group in view.type_section.groups])
+        self.assertEqual(view.partial.get_visible(), False)
+        self.assertIn("estimated", view.summary_cards["recoverable"].value.get_text())
+
+        # Filtering recomputes only the matching components while preserving shared evidence.
+        page.filters.sources.choices["flatpak"].set_active(True)
+        self.assertEqual(view.report.component_count, 1)
+        self.assertEqual(view.report.exclusive_bytes, 120 * mib)
+        self.assertEqual(view.report.shared_bytes, 50 * mib)
+        self.assertEqual(view.consumer_keys, (alpha.key,))
+        page.filters.clear.emit("clicked")
+
+        # An interrupted scan is visibly partial and refuses exact savings.
+        interrupted = StorageJoin(
+            "scan-gui-40", joined.resources, joined.alternatives,
+            Coverage.INCOMPLETE, ("Traversal interrupted.",))
+        storage.publish(interrupted)
+        page._update_storage(page.filters.criteria(page.query), [])
+        self.assertTrue(view.partial.get_visible())
+        self.assertTrue(view.report.partial)
+        self.assertIn("Partial report", view.coverage.get_text())
+        self.assertIn("cannot establish exact savings", view.coverage.get_text())
+        self.assertEqual(view.summary_cards["recoverable"].value.get_text(), "Unknown")
+        self.assertIsNone(view.report.recoverable_cache_bytes)
+
+        # Selecting a largest-consumer row opens the shared details drawer.
+        view.consumer_table.emit("activate", 0)
+        self.wait_until(lambda: page.drawer.split.get_show_sidebar())
+        self.assertEqual(page.drawer.item.key, alpha.key)
+        page.drawer.split.set_show_sidebar(False)
+
+        view.back.emit("clicked")
+        self.assertEqual(page.view_stack.get_visible_child_name(), "inventory")
+        self.wait_until(lambda: window.get_focus() == target)

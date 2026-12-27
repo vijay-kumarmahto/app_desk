@@ -53,14 +53,17 @@ class MainWindow(Adw.ApplicationWindow):
             self.stack.add_titled(page, title.lower(), title)
 
         menu = Gio.Menu()
-        for label in ("Install from file or URL", "Storage analysis"):
-            menu.append(f"{label} (unavailable)", "win.unavailable")
+        menu.append("Install from file or URL (unavailable)", "win.unavailable")
+        menu.append("Storage analysis", "win.storage")
         menu.append("Duplicate applications", "win.duplicates")
         menu.append("Close window", "window.close")
         actions = Gio.SimpleActionGroup()
         self.duplicates_action = Gio.SimpleAction.new("duplicates", None)
         self.duplicates_action.connect("activate", self._show_duplicates)
         actions.add_action(self.duplicates_action)
+        self.storage_action = Gio.SimpleAction.new("storage", None)
+        self.storage_action.connect("activate", self._show_storage)
+        actions.add_action(self.storage_action)
         self.insert_action_group("win", actions)
         self.menu = Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu,
                                    tooltip_text="Main menu")
@@ -134,6 +137,11 @@ class MainWindow(Adw.ApplicationWindow):
         if self.stack.get_visible_child_name() != "installed":
             self.stack.set_visible_child_name("installed")
         self.stack.get_child_by_name("installed").show_duplicates()
+
+    def _show_storage(self, *_):
+        if self.stack.get_visible_child_name() != "installed":
+            self.stack.set_visible_child_name("installed")
+        self.stack.get_child_by_name("installed").show_storage()
 
     def _cancel_pending(self):
         if self._pending is not None:

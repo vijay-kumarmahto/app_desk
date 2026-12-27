@@ -1226,3 +1226,67 @@ changed.
 
 Next eligible ID is 40, adding the on-demand filtered storage breakdown,
 largest consumers, coverage and detail links in installed/storage.py.
+
+## Phase 40 — On-demand filtered storage analysis
+
+**40 / PASS / Development Plan revision 1 (27 December 2026)**
+
+`application/storage.py` adds `analyze(records, criteria, joined, *,
+scan_id=None, measured_at=None) -> StorageReport`, `StorageService.analyze(...)`
+and `StorageService.measured_at`. `StorageReport` exposes exclusive and shared
+known bytes, verified and estimated buckets, unmeasured resources, category
+totals, coverage, scan ID and measurement time. Source and software-type
+breakdowns recompute totals from resource membership and assign shared
+resources to one explicit shared bucket per breakdown, so group totals
+reconcile with the filtered overall total without double counting.
+`StorageConsumer` provides per-installation totals sorted largest first with
+unknowns last.
+
+Potentially recoverable cache includes only disjoint, exclusively owned cache
+resources. It is always labeled as an estimate until cleanup is verified, and
+an incomplete or interrupted scan reports a partial result with no
+recoverable-cache amount and no exact-savings claim.
+
+`presentation/installed/storage.py` adds the read-only Storage analysis
+subview opened only from the hamburger menu. It is seeded with Installed
+search, filters and scopes, recomputes on demand while visible, shows summary
+cards, a segmented category bar with accessible legend, source and software
+type bars, coverage and as-of time, diagnostics, largest consumers and row
+activation opening the existing details drawer. Back restores the previous
+Installed filters and focus. No cleanup action is exposed. Bootstrap already
+shared the `StorageService` with Installed and details; no native write path
+or support-matrix qualification changed.
+
+Changed paths: `src/appdesk/application/storage.py`,
+`src/appdesk/presentation/installed/storage.py`,
+`src/appdesk/presentation/installed/page.py`,
+`src/appdesk/presentation/main_window.py`, `tests/test_storage_report.py`,
+`tests/test_gui.py`, `README.md` and `docs/Work-Log.md`. Reusable interfaces:
+`analyze(...)`, `StorageService.analyze(...)`, `StorageService.measured_at`,
+`StorageReport.exclusive_bytes/.shared_bytes/.verified_bytes/.estimated_bytes/
+.unmeasured_resources/.by_category/.by_source/.by_type/.consumers/.coverage/
+.complete/.partial/.scan_id/.measured_at/.recoverable_cache_bytes/
+.recoverable_cache_is_estimate/.recoverable_cache_reason`; `StorageGroup`;
+`StorageConsumer`.
+
+`tests/test_storage_report.py` passed 3/3 covering filtered reconciliation by
+source and type, shared resources retained under filters, largest-consumer
+ordering, details linkage, complete cache estimates excluding shared cache,
+partial interrupted scans, no-scan state and validation. The focused storage
+analysis GUI test passed, and the complete suite passed 205/205 without skips
+on Ubuntu 26.04.1, Python 3.14.4, GTK on DISPLAY :0 with native providers.
+Architecture import checks passed.
+
+```bash
+.venv/bin/python -m unittest discover -s tests -p 'test_storage_report.py' -v
+APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 DISPLAY=:0 GTK_A11Y=none GSETTINGS_BACKEND=memory .venv/bin/python -W ignore::DeprecationWarning -m unittest discover -s tests -v
+```
+
+Remaining limitation: the runtime still relies on the latest `StorageJoin`
+published to `StorageService`; no background storage scan scheduling,
+persistent report cache, native cache-clear/reset action or automatic provider
+root mapping beyond the Phase 38/39 primitives is added. No package mutation
+capability or support-matrix row changed.
+
+Next eligible ID is 41, adding combined footprint and expected savings to
+duplicate comparison from the resource union.
