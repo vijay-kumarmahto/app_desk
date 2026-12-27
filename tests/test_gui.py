@@ -1395,3 +1395,61 @@ class ShellTest(unittest.TestCase):
         view.back.emit("clicked")
         self.assertEqual(page.view_stack.get_visible_child_name(), "inventory")
         self.wait_until(lambda: window.get_focus() == target)
+
+    def test_duplicate_group_combined_footprint_and_separate_savings(self):
+        from dataclasses import replace
+        from unittest.mock import Mock
+        from appdesk.application.sources import InventorySource
+        from appdesk.application.storage import StorageService, join_storage
+        from appdesk.domain.accounting import (
+            MeasurementMethod, MeasurementQuality, ResourceCategory, ResourceEvidence,
+        )
+        from appdesk.domain.evidence import Coverage, ReadPage
+        from appdesk.infrastructure.persistence.preferences import Preferences
+        from appdesk.presentation.main_window import MainWindow
+        from test_inventory_filters import item
+
+        mib = 1024 * 1024
+        system = replace(item("Editor", kind="Application"),
+                         app_key="org.example.Editor", installed_bytes=120 * mib)
+        user = replace(item("Editor", "flatpak", "user", "Application", "flatpak"),
+                       app_key="org.example.Editor", installed_bytes=90 * mib)
+        shared = ResourceEvidence(
+            "scan-gui-41", "profile:org.example.Editor", ResourceCategory.DATA,
+            frozenset({system.key, user.key}), 50 * mib,
+            MeasurementMethod.FILESYSTEM, MeasurementQuality.VERIFIED,
+        )
+        storage = StorageService()
+        storage.publish(join_storage((system, user), (shared,), scan_id="scan-gui-41"))
+        sources = []
+        for label, row in (("Debian", system), ("Flatpak", user)):
+            root = row.key.partition
+            service = Mock(partition=root)
+            service.discover.return_value = ReadPage(
+                root, 1, "all", Coverage.COMPLETE, (row,))
+            sources.append(InventorySource.single(label, service))
+        window = MainWindow(self.app, Preferences(), tuple(sources), storage=storage)
+        self.addCleanup(window.destroy)
+        window.present()
+        window.stack.set_visible_child_name("installed")
+        page = window.stack.get_visible_child()
+        self.wait_until(lambda: all(state.report for state in page.sources))
+        self.assertTrue(window.activate_action("win.duplicates", None))
+        view = page.duplicates
+        self.wait_until(lambda: len(view.group_cards) == 1)
+        card = view.group_cards[0]
+        description = card.get_description()
+        self.assertIn("Combined footprint (resource union)", description)
+        self.assertIn("shared references", description)
+        self.assertIn("counted once", description)
+        self.assertIn("Expected savings are separate", description)
+        self.assertIn("no copy is preselected", description)
+        self.assertEqual(card.footprint.combined_bytes, 260 * mib)
+        self.assertEqual(card.footprint.exclusive_bytes, 210 * mib)
+        self.assertEqual(card.footprint.shared_bytes, 50 * mib)
+        rows = {row.key: row for row in card.copy_rows}
+        self.assertEqual(rows[system.key].expected_savings_bytes, 120 * mib)
+        self.assertEqual(rows[user.key].expected_savings_bytes, 90 * mib)
+        for row in rows.values():
+            self.assertIn("Expected savings if removed:", row.get_subtitle())
+            self.assertIn("shared references", row.get_subtitle())

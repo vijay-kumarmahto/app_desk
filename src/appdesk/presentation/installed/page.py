@@ -594,7 +594,8 @@ class InstalledPage(Adw.Bin):
         self.status.set_description(reason)
 
     def _update_duplicates(self, criteria, notices, *, pending=False):
-        report = self.duplicate_service.compare(self._snapshot.values(), criteria)
+        report = self.duplicate_service.compare(self._snapshot.values(), criteria,
+                                                storage=self.storage)
         self.duplicates.render(
             report,
             notice="\n".join(notices),

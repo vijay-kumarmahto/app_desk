@@ -18,6 +18,47 @@ def _storage_text(item: Installation) -> str:
     return f"≈ {GLib.format_size(item.installed_bytes)} (estimated)"
 
 
+def _amount_text(total: int, verified: int, estimated: int) -> str:
+    if estimated:
+        if verified:
+            return (f"≈ {GLib.format_size(total)} (estimated; includes "
+                    f"{GLib.format_size(verified)} verified)")
+        return f"≈ {GLib.format_size(total)} (estimated)"
+    return f"{GLib.format_size(total)} (verified)"
+
+
+def _copy_storage_text(copy: DuplicateCopy) -> str:
+    storage = copy.storage
+    if storage is None:
+        return _storage_text(copy.item)
+    totals = storage.view.totals
+    parts = []
+    if totals.exclusive_verified_bytes or totals.exclusive_estimated_bytes:
+        parts.append("attributable "
+                     + _amount_text(totals.exclusive_bytes,
+                                    totals.exclusive_verified_bytes,
+                                    totals.exclusive_estimated_bytes))
+    else:
+        parts.append("attributable Unknown")
+    if totals.shared_verified_bytes or totals.shared_estimated_bytes:
+        parts.append("shared references "
+                     + _amount_text(totals.shared_bytes,
+                                    totals.shared_verified_bytes,
+                                    totals.shared_estimated_bytes))
+    if storage.unmeasured_resources:
+        parts.append(f"{storage.unmeasured_resources} unmeasured")
+    return " · ".join(parts)
+
+
+def _expected_savings_text(copy: DuplicateCopy) -> str:
+    if copy.expected_savings_bytes is None:
+        return f"Unknown — {copy.expected_savings_reason}"
+    amount = (f"≈ {GLib.format_size(copy.expected_savings_bytes)} (estimated)"
+              if copy.expected_savings_is_estimate
+              else GLib.format_size(copy.expected_savings_bytes))
+    return f"{amount} — {copy.expected_savings_reason}"
+
+
 def _running_text(running: bool | None) -> str:
     if running is None:
         return "Unknown (no independent process evidence)"
@@ -44,7 +85,8 @@ def _copy_lines(copy: DuplicateCopy, subject: int | None) -> str:
         f" · Architecture: {item.key.architecture}",
         f"Native ID: {item.key.native_instance}"
         + (f" · Parallel slot: {item.key.parallel_slot}" if item.key.parallel_slot else ""),
-        f"Storage: {_storage_text(item)}",
+        f"Storage: {_copy_storage_text(copy)}",
+        f"Expected savings if removed: {_expected_savings_text(copy)}",
         f"Running: {_running_text(copy.running)}",
         f"Filter: {'Outside current filters' if copy.out_of_filter else 'Matches current filters'}",
     ]
@@ -75,6 +117,7 @@ class CopyRow(Adw.ActionRow):
         self.key = copy.item.key
         self.in_filter = copy.in_filter
         self.subject = subject
+        self.expected_savings_bytes = copy.expected_savings_bytes
         prefix = ""
         if subject is not None:
             prefix = f"Subject {subject}"
@@ -110,6 +153,32 @@ class DuplicateGroupCard(Adw.PreferencesGroup):
         ]
         lines.extend(f"Reason: {reason}" for reason in group.reasons)
         lines.extend(f"Mapping: {_mapping_text(mapping)}" for mapping in group.mappings)
+        self.footprint = group.footprint
+        if group.footprint is not None:
+            footprint = group.footprint
+            lines.append(
+                "Combined footprint (resource union): "
+                + _amount_text(footprint.combined_bytes,
+                               footprint.verified_bytes,
+                               footprint.estimated_bytes)
+                + f" · exclusive {GLib.format_size(footprint.exclusive_bytes)}"
+                + f" · shared references {GLib.format_size(footprint.shared_bytes)}"
+                + " counted once"
+            )
+            if footprint.unmeasured_resources:
+                lines.append(
+                    f"{footprint.unmeasured_resources} unmeasured resources keep "
+                    "reclaimable bytes unknown.")
+            if footprint.partial:
+                lines.append(
+                    "Partial storage coverage: known bytes are shown, but "
+                    "expected savings remain unknown where coverage is incomplete.")
+        else:
+            lines.append("Combined footprint: Unknown (no joined storage evidence).")
+        lines.append(
+            "Expected savings are separate from the combined footprint and "
+            "shown per copy; no copy is preselected. Actual recovery is "
+            "reported only after remeasurement.")
         if any(copy.out_of_filter for copy in group.copies):
             lines.append("Includes installations outside the current filters. "
                          "The full group remains visible for comparison.")

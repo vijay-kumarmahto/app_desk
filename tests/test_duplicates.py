@@ -9,6 +9,14 @@ from appdesk.application.duplicates import (
     PossibleMatch,
 )
 from appdesk.application.inventory import InventoryCriteria
+from appdesk.application.storage import StorageJoin, StorageService, join_storage
+from appdesk.domain.accounting import (
+    MeasurementMethod,
+    MeasurementQuality,
+    ResourceCategory,
+    ResourceEvidence,
+)
+from appdesk.domain.evidence import Coverage
 from appdesk.domain.identity import InstallKey
 from appdesk.domain.matching import MappingIndex, MappingProvenance, MatchKind, UpstreamMapping
 from appdesk.domain.software import Installation, InstallationState
@@ -55,6 +63,98 @@ class DuplicatesTest(unittest.TestCase):
         self.assertEqual(group.mappings, (self.editor_mapping, self.snap_mapping))
         self.assertEqual(group.reasons, ("matching reviewed upstream mapping",))
         self.assertEqual(report.possible_matches, ())
+
+
+    def test_local_data_alone_does_not_establish_savings(self):
+        profile = ResourceEvidence(
+            "local", "profile", ResourceCategory.DATA, frozenset({self.system.key}),
+            500, MeasurementMethod.FILESYSTEM, MeasurementQuality.VERIFIED,
+        )
+        records = (self.system, self.snap)
+        group, = self.service.compare(records, storage=StorageJoin("local", (profile,))).groups
+        self.assertEqual(group.combined_bytes, 500)
+        self.assertTrue(group.footprint.partial)
+        self.assertTrue(all(copy.unknown_reclaimable for copy in group.copies))
+        empty, = self.service.compare(records, storage=StorageJoin("empty")).groups
+        self.assertIsNone(empty.footprint)
+
+    def test_combined_footprint_uses_union_and_keeps_savings_separate(self):
+        first = replace(
+            item("Editor", "flatpak", "user", "Application", "flatpak"),
+            app_key="org.example.Editor", installed_bytes=120 * 1024 * 1024,
+        )
+        second = replace(
+            item("Editor", "flatpak", "system", "Application", "flatpak"),
+            app_key="org.example.Editor", installed_bytes=90 * 1024 * 1024,
+        )
+        shared_profile = ResourceEvidence(
+            "scan-41", "profile:org.example.Editor",
+            ResourceCategory.DATA, frozenset({first.key, second.key}),
+            50 * 1024 * 1024, MeasurementMethod.FILESYSTEM,
+            MeasurementQuality.VERIFIED,
+        )
+        joined = join_storage((first, second), (shared_profile,), scan_id="scan-41")
+        storage = StorageService()
+        storage.publish(joined)
+        service = DuplicateService(storage=storage)
+        report = service.compare((first, second))
+        group, = report.groups
+        footprint = group.footprint
+        self.assertIsNotNone(footprint)
+        mib = 1024 * 1024
+        self.assertEqual(footprint.combined_bytes, 260 * mib)
+        self.assertEqual(footprint.exclusive_bytes, 210 * mib)
+        self.assertEqual(footprint.shared_bytes, 50 * mib)
+        self.assertFalse(footprint.partial)
+        self.assertFalse(footprint.unknown_reclaimable)
+        copies = {copy.item.key: copy for copy in group.copies}
+        # Removing a copy does not imply the shared profile will be freed.
+        self.assertEqual(copies[first.key].expected_savings_bytes, 120 * mib)
+        self.assertEqual(copies[second.key].expected_savings_bytes, 90 * mib)
+        self.assertTrue(copies[first.key].expected_savings_is_estimate)
+        self.assertTrue(copies[first.key].storage.shared_bytes == 50 * mib)
+        self.assertEqual(footprint.expected_savings_for(first.key), 120 * mib)
+        self.assertEqual(report.possible_matches, ())
+        self.assertEqual(group.combined_bytes, 260 * mib)
+
+        incomplete = StorageJoin(
+            "scan-41", joined.resources, joined.alternatives,
+            Coverage.INCOMPLETE, ("Traversal interrupted.",))
+        partial = DuplicateService().compare((first, second), storage=incomplete)
+        partial_group, = partial.groups
+        self.assertTrue(partial_group.footprint.partial)
+        self.assertEqual(partial_group.footprint.combined_bytes, 260 * mib)
+        self.assertTrue(partial_group.footprint.unknown_reclaimable)
+        self.assertEqual(partial_group.footprint.diagnostics, ("Traversal interrupted.",))
+        self.assertTrue(all(copy.expected_savings_bytes is None
+                            for copy in partial_group.copies))
+
+    def test_unmeasured_reclaimable_bytes_stay_unknown(self):
+        known = replace(
+            item("Editor", "flatpak", "user", "Application", "flatpak"),
+            app_key="org.example.Editor", installed_bytes=90 * 1024 * 1024,
+        )
+        unknown = replace(
+            item("Editor", "flatpak", "system", "Application", "flatpak"),
+            app_key="org.example.Editor", installed_bytes=None,
+        )
+        shared_profile = ResourceEvidence(
+            "scan-42", "profile:org.example.Editor",
+            ResourceCategory.DATA, frozenset({known.key, unknown.key}),
+            50 * 1024 * 1024, MeasurementMethod.FILESYSTEM,
+            MeasurementQuality.VERIFIED,
+        )
+        joined = join_storage((known, unknown), (shared_profile,), scan_id="scan-42")
+        group, = DuplicateService().compare((known, unknown), storage=joined).groups
+        copies = {copy.item.key: copy for copy in group.copies}
+        mib = 1024 * 1024
+        self.assertEqual(copies[known.key].expected_savings_bytes, 90 * mib)
+        self.assertIsNone(copies[unknown.key].expected_savings_bytes)
+        self.assertIn("unmeasured", copies[unknown.key].expected_savings_reason)
+        self.assertEqual(group.footprint.combined_bytes, 140 * mib)
+        self.assertEqual(group.footprint.shared_bytes, 50 * mib)
+        self.assertEqual(group.footprint.unmeasured_resources, 1)
+        self.assertTrue(group.footprint.unknown_reclaimable)
 
     def test_parallel_branches_compare_as_distinct_keys(self):
         user_root = self.user.key.partition
@@ -201,6 +301,12 @@ class DuplicatesTest(unittest.TestCase):
                 replace(copy, **change)
         with self.assertRaises(ValueError):
             DuplicateCopy(replace(self.system, state=InstallationState.RESIDUAL))
+        with self.assertRaises(ValueError):
+            DuplicateCopy(self.system, expected_savings_bytes=-1)
+        with self.assertRaises(TypeError):
+            DuplicateCopy(self.system, expected_savings_is_estimate=1)
+        with self.assertRaises(TypeError):
+            DuplicateCopy(self.system, storage=object())
         with self.assertRaises(ValueError):
             DuplicateGroup("org.example.Editor", (copy, copy), ("same",))
         with self.assertRaises(ValueError):

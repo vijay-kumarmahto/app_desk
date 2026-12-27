@@ -1290,3 +1290,27 @@ capability or support-matrix row changed.
 
 Next eligible ID is 41, adding combined footprint and expected savings to
 duplicate comparison from the resource union.
+
+## Phase 41 — Duplicate footprint and savings
+
+**41 / PASS / Development Plan revision 1**
+
+`application/duplicates.py` extends `DuplicateService.compare(records, criteria, storage=None)`
+with a StorageJoin or StorageService. `presentation/installed/{page,duplicates}.py`
+shows the confirmed group's resource union and separate per-copy estimates.
+Only exclusive installed payload counts toward savings. Local data may survive
+removal. Missing payload or incomplete coverage leaves savings unknown.
+Comparison stays read-only and relies on published scans.
+
+`tests/test_duplicates.py` and `tests/test_gui.py` verify that 120 and 90 MiB
+copies sharing 50 MiB occupy 260 MiB. The focused suite passed 13 tests.
+Sandbox access failed. On DISPLAY=:0 two focus checks failed (matching refresh
+and tab switching). All 209 tests passed on isolated GTK Broadway with native
+checks enabled. Evidence in /tmp/appdesk41-gtk.log for this session.
+
+```bash
+.venv/bin/python -m unittest discover -s tests -p test_duplicates.py
+APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:17 GTK_A11Y=none GSETTINGS_BACKEND=memory .venv/bin/python -W ignore::DeprecationWarning -m unittest discover -s tests -v
+```
+
+Next eligible ID is 42, single-target operation contracts and approval validity.
