@@ -70,3 +70,28 @@ class InventoryFiltersTest(unittest.TestCase):
         self.assertEqual(filter_inventory(rows, criteria), rows)
         self.assertEqual(filter_inventory(rows, replace(criteria, scopes={"user"})), [self.app])
         self.assertEqual(filter_inventory(rows, replace(criteria, sources={"Snap"})), [snap])
+
+    def test_scoped_refresh_discovers_unseen_flatpak_and_retains_system(self):
+        from unittest.mock import Mock
+        from appdesk.application.ports.discovery import InventoryScope
+        from appdesk.application.sources import InventorySource
+        from appdesk.domain.evidence import Coverage, ReadPage
+
+        user = Mock(partition=self.app.key.partition)
+        other = item("Other", "flatpak", "system", "Application", "flatpak")
+        system = Mock(partition=other.key.partition)
+        old = ReadPage(system.partition, 1, "all", Coverage.COMPLETE, (other,))
+        fresh = ReadPage(user.partition, 2, "all", Coverage.COMPLETE, (self.app,))
+        user.discover.return_value = fresh
+        root = Partition("host", "flatpak", "roots", "system")
+        source = InventorySource("Flatpak", root, lambda *_: ((system, user), ()))
+        criteria = InventoryCriteria("java", sources={"flatpak"}, scopes={"user"})
+        result = source.scan(InventoryScope(root, 2), lambda: False, None, None, criteria, (old,))
+        self.assertTrue(result.complete)
+        self.assertEqual(result.records, (old, fresh))
+        system.discover.assert_not_called()
+        self.assertFalse(criteria.includes_partition(self.apt.key.partition))
+        missing = replace(source, resolve=lambda *_: ((system,), ()))
+        result = missing.scan(InventoryScope(root, 3), lambda: False, None, None, criteria, (old,))
+        self.assertFalse(result.complete)
+        self.assertEqual(result.records, (old,))

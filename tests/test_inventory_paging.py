@@ -89,3 +89,12 @@ class InventoryPagingTest(unittest.TestCase):
                                (2**64 - 1, 2**64 - 1), (2**64, None)):
             row = snap_record(dict(snap(), **{"installed-size": size}), InventoryScope(SNAP_HOST, 1))
             self.assertEqual(row.installed_bytes, expected)
+
+    def test_restore_uses_next_survivor_and_new_generation(self):
+        criteria = InventoryCriteria()
+        old = InventoryView(self.rows, criteria, 1)
+        new = InventoryView([r for r in self.rows if r.name != "c"], criteria, 2)
+        cursors, offset = new.restore(old, 2, limit=2)
+        self.assertEqual(new.query(cursors[-1], limit=2).records[offset].name, "d")
+        changed = InventoryView(self.rows, InventoryCriteria("b"), 3)
+        self.assertEqual(changed.restore(old, 2), ([None], 0))

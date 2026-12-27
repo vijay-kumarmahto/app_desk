@@ -608,3 +608,30 @@ export APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_
 ```
 
 Next eligible ID is 25, refreshing the matching scope and preserving the view anchor.
+
+## Phase 25 — Context-aware Installed refresh
+
+**25 / PASS / Development Plan revision 1 (27 December 2026)**
+
+InstalledPage in presentation/installed/page.py captures source and scope
+on Refresh. InventoryCriteria.includes_partition(root) in application/inventory.py
+and InventorySource.scan(..., criteria, previous) in application/sources.py
+resolve relevant roots even without cached matches. Each selected root requests
+a full scan. Existing projections publish only complete full partitions before
+local filtering. Initial or interrupted loads can read the whole provider to
+establish a baseline. InventoryView.restore(previous, position) rebuilds cursors
+by key, falling back to the next surviving row. Scroll position assumes uniform
+single-line rows. Search and sort changes use the latest criteria.
+
+On GTK Broadway :84, four focused tests passed in test_gui, test_inventory_filters,
+test_inventory_paging and test_projections. Fixtures cover unseen matches,
+renames, missing roots, late scans and page boundaries. The native and GTK
+suite passed 119/119. No packages were changed.
+
+```bash
+export APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:84 GTK_A11Y=none GSETTINGS_BACKEND=memory
+.venv/bin/python -m unittest discover -s tests -v -k matching_refresh -k scoped_refresh -k refresh_renamed -k restore_uses
+.venv/bin/python -m unittest discover -s tests -v
+```
+
+Next eligible ID is 26, read-only installation details.

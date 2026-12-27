@@ -8,7 +8,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gio, GLib, GObject, Gtk, Pango
 
-from appdesk.application.inventory import InventoryService, InventoryView, source_label
+from appdesk.application.inventory import InventoryCriteria, InventoryService, InventoryView, source_label
 from appdesk.application.sources import InventorySource, InventoryPage
 from appdesk.application.ports.discovery import InventoryScope
 from appdesk.domain.evidence import Coverage, ReadPage
@@ -194,16 +194,22 @@ class InstalledPage(Adw.Bin):
             self._refresh()
 
     def _refresh(self, *_):
+        criteria = self.filters.criteria(self.query) if self.generation else InventoryCriteria()
         self.generation += 1
         for state in self.sources:
-            self._start(state)
+            if criteria.includes_partition(state.source.partition):
+                self._start(state, criteria)
         self._changed()
 
     def retry(self, state):
         self._start(state)
         self._changed()
 
-    def _start(self, state):
+    def _start(self, state, criteria=InventoryCriteria()):
+        # A first or interrupted load still needs a baseline for every root.
+        previous = state.report.records if state.report and state.report.complete else ()
+        if not previous:
+            criteria = InventoryCriteria()
         state.generation += 1
         state.report = None
         scope = InventoryScope(state.source.partition, state.generation)
@@ -213,7 +219,7 @@ class InstalledPage(Adw.Bin):
                 GLib.idle_add(self._preview, state, req, root, records)
 
             return state.source.scan(req.scope, req.cancelled, req.cancellable,
-                                     preview if scope.generation == 1 else None)
+                                     preview if scope.generation == 1 else None, criteria, previous)
 
         def receive(req, report):
             state.report = report
@@ -252,10 +258,16 @@ class InstalledPage(Adw.Bin):
             self._cursors.append(self._page.next_cursor)
             self._show_page()
 
-    def _show_page(self):
+    def _show_page(self, offset=0):
         self._page = page = self._view.query(self._cursors[-1])
         self.rows.splice(0, self.rows.get_n_items(), [_Row(i) for i in page.records])
-        self.scroller.get_vadjustment().set_value(0)
+        adjustment = self.scroller.get_vadjustment()
+        adjustment.set_value(0)
+        if offset:
+            info = Gtk.ScrollInfo.new()
+            info.set_enable_vertical(True)
+            adjustment.set_value(offset * adjustment.get_upper() / len(page.records))
+            self.table.scroll_to(offset, None, Gtk.ListScrollFlags.NONE, info)
         self.previous.set_sensitive(page.start > 0)
         self.next.set_sensitive(page.next_cursor is not None)
         self.pager.set_visible(page.start > 0 or page.next_cursor is not None)
@@ -289,9 +301,18 @@ class InstalledPage(Adw.Bin):
         criteria = self.filters.criteria(self.query)
         had_rows = bool(items)
         self._view_generation += 1
-        self._view = InventoryView(items, criteria, self._view_generation)
-        self._cursors = [None]
-        self._show_page()
+        view = InventoryView(items, criteria, self._view_generation)
+        self._cursors, offset = [None], 0
+        if self.rows.get_n_items():
+            adjustment = self.scroller.get_vadjustment()
+            count = self.rows.get_n_items()
+            # ColumnView uses single-line rows of equal height.
+            top = int(adjustment.get_value() * count / max(1, adjustment.get_upper()))
+            if self._page.start or top:
+                position = self._page.start + min(count - 1, top)
+                self._cursors, offset = view.restore(self._view, position)
+        self._view = view
+        self._show_page(offset)
         if self.stale:
             notices.append("Stale rows are from the last complete scan.")
         self.progress.set_text("     ".join(progress))

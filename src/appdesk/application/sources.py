@@ -7,7 +7,7 @@ from functools import partial
 from appdesk.domain.evidence import Coverage, ReadPage
 from appdesk.domain.identity import Partition
 from appdesk.domain.software import Installation
-from .inventory import InventoryService
+from .inventory import InventoryCriteria, InventoryService
 from .ports.discovery import InventoryScope
 
 
@@ -26,16 +26,22 @@ class InventorySource:
     def single(cls, label, service):
         return cls(label, service.partition, lambda *_: ((service,), ()))
 
-    def scan(self, scope: InventoryScope, cancelled, token, preview) -> ReadPage[InventoryPage]:
+    def scan(self, scope: InventoryScope, cancelled, token, preview,
+             criteria: InventoryCriteria = InventoryCriteria(), previous=()) -> ReadPage[InventoryPage]:
         if scope.partition != self.partition or scope.predicate != "all":
             return ReadPage(scope.partition, scope.generation, scope.predicate,
                             Coverage.INCOMPLETE, reason="Expected a full scan of this source.")
         services, diagnostics = self.resolve(scope.generation, token)
-        pages = []
+        # Keep the previous pages for roots outside the requested scope.
+        # Only freshly enumerated full partitions enter the publication path.
+        pages = [page for page in previous if not criteria.includes_partition(page.partition)]
+        retained = len(pages)
         for service in services:
             if cancelled():
                 break
             root = service.partition
+            if not criteria.includes_partition(root):
+                continue
             request = InventoryScope(root, scope.generation)
             try:
                 page = service.discover(request, cancelled, partial(preview, root) if preview else None)
@@ -47,6 +53,8 @@ class InventorySource:
         args = scope.partition, scope.generation, scope.predicate
         if cancelled():
             return ReadPage(*args, Coverage.INCOMPLETE, reason="Inventory read cancelled.")
+        if len(pages) == retained and retained:
+            diagnostics = (*diagnostics, "No accessible installations in the requested scope.")
         if not pages:
             return ReadPage(*args, Coverage.INACCESSIBLE,
                             reason=" ".join(diagnostics) or "No accessible installations.")

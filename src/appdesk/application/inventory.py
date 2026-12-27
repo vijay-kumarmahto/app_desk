@@ -42,6 +42,18 @@ class InventoryCriteria:
         for field in ("sources", "types", "scopes"):
             object.__setattr__(self, field, frozenset(map(_normalized, getattr(self, field))))
 
+    def includes_partition(self, root: Partition) -> bool:
+        """Exclude only roots whose native source or scope cannot match."""
+        sources = {"dpkg": {"apt", "deb"}, "snapd": {"snap"}, "flatpak": {"flatpak"}}
+        if root.provider not in sources:
+            return True
+        if self.sources and self.sources.isdisjoint(sources[root.provider]):
+            return False
+        if root.provider == "flatpak" and root.root_id == "roots":
+            return True  # Discover user and named system roots before narrowing.
+        scope = "user" if root.root_id == "user" else "system"
+        return not self.scopes or scope in self.scopes
+
 
 def filter_inventory(records: Iterable[Installation], criteria: InventoryCriteria) -> list[Installation]:
     """Filter a merged view without changing partition coverage or the cache."""
@@ -134,6 +146,23 @@ class InventoryView:
     def _cursor(self, row):
         value = self._value(row)
         return RowCursor(self.generation, self.criteria, value is None, value, row.key)
+
+    def restore(self, previous: "InventoryView", position: int, *, limit=100):
+        """Rebuild page boundaries around the first surviving visible key."""
+        if previous.criteria != self.criteria or not self._rows:
+            return [None], 0
+        if type(limit) is not int or limit < 1 or not 0 <= position < len(previous._rows):
+            raise ValueError("Invalid page size or anchor position")
+        index = min(position, len(self._rows) - 1)
+        for offset in range(position, len(previous._rows)):
+            key = previous._rows[offset].key
+            if key in self._positions:
+                index = self._positions[key]
+                break
+        cursors = [None]
+        for boundary in range(limit, index + 1, limit):
+            cursors.append(self._cursor(self._rows[boundary - 1]))
+        return cursors, index % limit
 
     def query(self, cursor: RowCursor | None = None, *, limit: int = 100) -> RowPage:
         if type(limit) is not int or limit < 1:

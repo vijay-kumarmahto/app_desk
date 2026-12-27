@@ -730,3 +730,51 @@ class ShellTest(unittest.TestCase):
         self.assertEqual(page.rows.get_item(0).item.name, "java-000")
         self.assertEqual(page.range_label.get_text(), "1–100 of 202")
         self.assertEqual(service.discover.call_count, 1)
+
+    def test_matching_refresh_discovers_new_rows_and_keeps_anchor(self):
+        from dataclasses import replace
+        from unittest.mock import Mock
+        from appdesk.application.sources import InventorySource
+        from appdesk.domain.evidence import Coverage, ReadPage
+        from appdesk.infrastructure.persistence.preferences import Preferences
+        from appdesk.presentation.main_window import MainWindow
+        from test_inventory_filters import item
+
+        apt, other = item("apt"), item("other")
+        original = replace(item("tool"), name="Java tool")
+        renamed = replace(original, name="Compiler")
+        libraries = tuple(item(f"java-{n:03}") for n in range(205))
+        root = apt.key.partition
+        deb = Mock(partition=root)
+        deb.discover.side_effect = [
+            ReadPage(root, 1, "all", Coverage.COMPLETE, (apt, other, original)),
+            ReadPage(root, 2, "all", Coverage.COMPLETE, (apt, other, renamed, *libraries)),
+            ReadPage(root, 3, "all", Coverage.COMPLETE, (apt, other, renamed, *libraries[1:])),
+        ]
+        snap = Mock(partition=item("app", "snapd").key.partition)
+        snap.discover.return_value = ReadPage(snap.partition, 1, "all", Coverage.COMPLETE, ())
+        window = MainWindow(self.app, Preferences(), (
+            InventorySource.single("Debian", deb), InventorySource.single("Snap", snap)))
+        self.addCleanup(window.destroy)
+        window.present()
+        window.stack.set_visible_child_name("installed")
+        page = window.stack.get_visible_child()
+        self.wait_until(lambda: all(s.report for s in page.sources))
+        page.search("java")
+        page.filters.sources.choices["apt"].set_active(True)
+        self.assertEqual(page.rows.get_item(0).item, original)
+        page.refresh.emit("clicked")
+        self.wait_until(lambda: page.sources[0].report)
+        self.assertEqual(page._page.total, 205)
+        page.next.emit("clicked")
+        anchor = page.rows.get_item(0).item.key
+        page.refresh.emit("clicked")
+        self.wait_until(lambda: page.sources[0].report)
+        self.assertEqual(page._page.total, 204)
+        self.assertEqual(page.rows.get_item(99).item.key, anchor)
+        self.wait_until(lambda: page.scroller.get_vadjustment().get_value() > 0)
+        self.assertFalse(page.previous.get_sensitive())
+        self.assertEqual(snap.discover.call_count, 1)
+        page.search("")
+        self.assertIn(renamed, [r.item for r in page.rows])
+        self.assertIn(other, self.all_inventory_rows(page))

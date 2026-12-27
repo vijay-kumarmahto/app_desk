@@ -148,3 +148,22 @@ class ProjectionTest(unittest.TestCase):
                 self.assertEqual(self.db.execute("SELECT * FROM retired_installation").fetchall(), [])
                 self.assertEqual(self.db.execute(
                     "SELECT pending, published FROM inventory_scan").fetchone(), (1, 1))
+
+    def test_refresh_renamed_match_remains_in_full_cache(self):
+        from appdesk.application.inventory import InventoryCriteria, filter_inventory
+        from appdesk.infrastructure.persistence.projections import load_inventory
+
+        def snapshot(name, *added):
+            page = self.scan("apt", "other", "tool", *added)
+            records = list(page.records)
+            records[2] = replace(records[2], name=name)
+            return replace(page, records=tuple(records))
+
+        criteria = InventoryCriteria("java", sources={"apt"})
+        self.assertTrue(publish_inventory(self.db, snapshot("Java tool")))
+        late = snapshot("Java tool")
+        self.assertTrue(publish_inventory(self.db, snapshot("Compiler", "libjava")))
+        self.assertFalse(publish_inventory(self.db, late))
+        cached = load_inventory(self.db, self.root)
+        self.assertEqual({r.name for r in cached}, {"apt", "other", "Compiler", "libjava"})
+        self.assertEqual([r.name for r in filter_inventory(cached, criteria)], ["libjava"])
