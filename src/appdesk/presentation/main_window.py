@@ -10,6 +10,7 @@ from gi.repository import Adw, Gio, GLib, Gtk
 from .installed.page import InstalledPage
 from .jobs import ReadJobs
 from .settings import ThemeButton
+from .shared.activity import Activity
 
 
 PAGES = (
@@ -39,7 +40,7 @@ class ModulePage(Adw.Bin):
 
 class MainWindow(Adw.ApplicationWindow):
     def __init__(self, application, preferences, inventory=None, details=None, maintenance=None,
-                 duplicates=None, storage=None):
+                 duplicates=None, storage=None, activity_read=None, activity_retry=None):
         super().__init__(application=application, title="AppDesk",
                          default_width=1100, default_height=700)
         self.stack = Gtk.Stack()
@@ -56,6 +57,7 @@ class MainWindow(Adw.ApplicationWindow):
         menu.append("Install from file or URL (unavailable)", "win.unavailable")
         menu.append("Storage analysis", "win.storage")
         menu.append("Duplicate applications", "win.duplicates")
+        menu.append("Activity", "win.activity")
         menu.append("Close window", "window.close")
         actions = Gio.SimpleActionGroup()
         self.duplicates_action = Gio.SimpleAction.new("duplicates", None)
@@ -64,6 +66,8 @@ class MainWindow(Adw.ApplicationWindow):
         self.storage_action = Gio.SimpleAction.new("storage", None)
         self.storage_action.connect("activate", self._show_storage)
         actions.add_action(self.storage_action)
+        self.activity_action = Gio.SimpleAction.new("activity", None)
+        actions.add_action(self.activity_action)
         self.insert_action_group("win", actions)
         self.menu = Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu,
                                    tooltip_text="Main menu")
@@ -90,7 +94,12 @@ class MainWindow(Adw.ApplicationWindow):
         view = Adw.ToolbarView()
         view.add_top_bar(Gtk.WindowHandle(child=header))
         view.set_content(self.stack)
-        self.set_content(view)
+        overlay = Adw.ToastOverlay(child=view)
+        self.set_content(overlay)
+        self.activity = Activity(self, overlay, activity_read or tuple, activity_retry)
+        self.activity_action.connect("activate", self.activity.show)
+        if activity_read:
+            self.activity.refresh(notify=True)
 
         self._active = self.stack.get_visible_child_name()
         self._changed_id = self.search.connect("changed", self._edited)
@@ -169,13 +178,13 @@ class MainWindow(Adw.ApplicationWindow):
 
 
 def run(preferences, inventory, details=None, maintenance=None, duplicates=None,
-        storage=None) -> int:
+        storage=None, activity_read=None, activity_retry=None) -> int:
     app = Adw.Application()
 
     def activate(application):
         window = application.get_active_window() or MainWindow(
             application, preferences, inventory, details, maintenance, duplicates,
-            storage=storage)
+            storage=storage, activity_read=activity_read, activity_retry=activity_retry)
         window.present()
 
     app.connect("activate", activate)

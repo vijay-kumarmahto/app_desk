@@ -158,6 +158,17 @@ def _state_marker() -> Path:
     return root / "appdesk" / "state-id"
 
 
+def has_state_evidence() -> bool:
+    """Distinguish no journal yet from an incomplete or inaccessible store."""
+    for path in (state_path(), _state_marker()):
+        try:
+            path.lstat()
+        except FileNotFoundError:
+            continue
+        return True
+    return False
+
+
 def _filesystem(fd: int) -> str:
     """Use Linux mount IDs so bind mounts and escaped paths are unambiguous."""
     fields = Path(f"/proc/self/fdinfo/{fd}").read_text().splitlines()
@@ -185,17 +196,20 @@ def _directory(path: Path, *, private: bool, initialize: bool) -> int:
         raise
 
 
-def _connect_state(path: Path, store_id: str, *, initialize: bool) -> sqlite3.Connection:
+def _connect_state(path: Path, store_id: str, *, initialize: bool, read_only: bool) -> sqlite3.Connection:
     # mode=rw prevents SQLite from silently creating a replacement during reopen.
-    db = sqlite3.connect(path.as_uri() + "?mode=rw", uri=True, timeout=1, autocommit=True)
+    mode = "ro" if read_only else "rw"
+    db = sqlite3.connect(path.as_uri() + "?mode=" + mode, uri=True, timeout=1, autocommit=True)
     try:
         db.execute("PRAGMA trusted_schema = OFF")
         db.execute("PRAGMA foreign_keys = ON")
         db.execute("PRAGMA synchronous = FULL")
         if db.execute("PRAGMA journal_mode").fetchone() != ("delete",):
             raise StateUnavailable("Unsupported state journal mode.")
-        db.execute("BEGIN IMMEDIATE")
+        db.execute("BEGIN" if read_only else "BEGIN IMMEDIATE")
         version = db.execute("PRAGMA user_version").fetchone()[0]
+        if read_only and version != len(_STATE_SCRIPTS):
+            raise StateUnavailable("State requires a compatible schema.")
         if version < 0 or version > len(_STATE_SCRIPTS) or (version == 0) != initialize:
             raise StateUnavailable(f"Unsupported state schema version {version}.")
         if db.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
@@ -230,7 +244,7 @@ def _connect_state(path: Path, store_id: str, *, initialize: bool) -> sqlite3.Co
         raise
 
 
-def open_state(*, initialize: bool = False) -> sqlite3.Connection:
+def open_state(*, initialize: bool = False, read_only: bool = False) -> sqlite3.Connection:
     """Return caller-owned state. Only explicitly confirmed first use may initialize.
 
     Never retry a failed open with initialize=True. Missing or inconsistent
@@ -238,6 +252,8 @@ def open_state(*, initialize: bool = False) -> sqlite3.Connection:
     """
     if type(initialize) is not bool:
         raise TypeError("initialize must be explicit")
+    if type(read_only) is not bool or (initialize and read_only):
+        raise ValueError("Read-only state cannot be initialized")
     path, marker = state_path(), _state_marker()
     try:
         with ExitStack() as stack:
@@ -269,6 +285,6 @@ def open_state(*, initialize: bool = False) -> sqlite3.Connection:
             for file, parent in ((path, directory), (marker, config)):
                 if file.stat().st_dev != os.fstat(parent).st_dev:
                     raise StateUnavailable(f"Unexpected storage location: {file}")
-            return _connect_state(path, store_id, initialize=initialize)
+            return _connect_state(path, store_id, initialize=initialize, read_only=read_only)
     except (OSError, sqlite3.Error, UnicodeError) as error:
         raise StateUnavailable("State unavailable. Pause changes and verify storage.") from error

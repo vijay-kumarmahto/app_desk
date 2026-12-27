@@ -1527,3 +1527,33 @@ APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY
 The preview registers no native transaction readers or writers. Provider
 evidence was simulated. Unverifiable work remains pending manual investigation
 or a supported reader. Next eligible ID is 49, Activity and retry verification.
+
+## Phase 49 — Activity and verification retries
+
+**49 / PASS / Development Plan revision 1**
+
+`presentation/shared/activity.py` and `presentation/main_window.py` add
+Main menu → Activity and a dismissible startup notification. Steps show
+time, target, provider, architecture, outcome, verification diagnostics and
+activation or restart requirements. All unfinished operations stay visible
+ahead of the latest 50 completed operations. README.md lists the evidence
+needed for manual investigation. There is no manual override.
+
+`application/ports/persistence.py` defines ActivityEntry. Persistence
+journal.read_activity(db) projects records through sqlite.open_state(read_only=True).
+bootstrap.load_activity() does not initialize or migrate state. Retry runs
+recover_state(readers) off the GTK thread and reloads the journal. The preview
+has no native transaction readers. Successful retry used a simulated reader.
+
+Three tests in tests/test_activity.py cover read-only access, missing state,
+history retention, toast dismissal with a held gate, blocked retries and a
+verified result after reopening. A GTK registration collision in the first
+full run was fixed with a distinct test application ID. All 269 tests passed
+on isolated GTK Broadway with native checks (session log /tmp/appdesk49-native.log).
+
+```bash
+APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:17 GTK_A11Y=none GSETTINGS_BACKEND=memory .venv/bin/python -W ignore::DeprecationWarning -m unittest discover -s tests -v -p test_activity.py
+APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:17 GTK_A11Y=none GSETTINGS_BACKEND=memory .venv/bin/python -W ignore::DeprecationWarning -m unittest discover -s tests -v
+```
+
+Next eligible ID is 50, the shared review dialog for exact change scope.

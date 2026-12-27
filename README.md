@@ -9,6 +9,31 @@ The DEB is written to `build/debian/`. See the [build and VM checks](packaging/d
 and [qualified provider combinations](docs/Support-Matrix.md). AppDesk can
 inspect local inventory. Package changes, Explore and Updates remain disabled.
 
+### Activity and interrupted changes
+
+Open **Main menu → Activity** to see unfinished operations and the 50 most
+recent completed operations. Each operation groups its steps in order.
+Dismissing a notification leaves the journal and change lock untouched.
+**Retry verification** checks all unfinished requests with their original
+providers. It never submits a package operation. The read-only preview has
+no native transaction readers, so some records will remain unverified.
+
+If **Needs verification** persists, keep changes paused. For a manual
+investigation, record the following in a private incident note.
+
+- Record the operation ID, step number, timestamp, action, target and provider.
+  Confirm the original installation root, architecture and origin.
+- Identify the native transaction using its provider records. Record the
+  terminal status, when it finished, and evidence that no related job remains
+  active. A version match or an idle package manager alone is insufficient.
+- Independently check the affected installation, dependencies and data against
+  the reviewed effects. Note partial changes and pending activation or restart.
+- Record who checked the evidence, when, and which provider records support
+  the conclusion. Omit credentials, private paths and raw logs.
+
+The preview has no manual override. Preserve the journal for investigation.
+Do not delete state, remove locks or repeat the change to clear a warning.
+
 ### Desktop launchers in the development build
 
 Search Installed by a verified desktop name or desktop file ID to find the

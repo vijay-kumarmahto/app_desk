@@ -37,6 +37,16 @@ def recover_state(readers) -> bool:
             return False
 
 
+def load_activity():
+    from .infrastructure.persistence.journal import read_activity
+    from .infrastructure.persistence.sqlite import has_state_evidence, open_state
+
+    if not has_state_evidence():
+        return ()
+    with closing(open_state(read_only=True)) as db:
+        return read_activity(db)
+
+
 def _service(partition, reader, probe, *, cache=True):
     from .application.capabilities import CapabilityRegistry
     from .application.inventory import InventoryService
@@ -128,9 +138,11 @@ def main() -> int:
     from .infrastructure.providers.flatpak.permissions import read_permissions
 
     # The preview has no native transaction bindings. Unverifiable work stays paused.
-    recover_state({})
+    readers = {}
+    recover_state(readers)
     storage = StorageService()
     details = DetailsService({"dpkg": read_details, "flatpak": read_permissions},
                              storage=storage)
     return run(Preferences(), inventory=build_sources(), details=details,
-               maintenance=MaintenanceService(LinuxLauncher()), storage=storage)
+               maintenance=MaintenanceService(LinuxLauncher()), storage=storage,
+               activity_read=load_activity, activity_retry=lambda: recover_state(readers))

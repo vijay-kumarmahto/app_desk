@@ -6,7 +6,7 @@ from enum import StrEnum
 from typing import Protocol
 
 from appdesk.domain.identity import TargetStamp
-from appdesk.domain.operations import ApprovedPlan, Effect, Receipt, Terminal
+from appdesk.domain.operations import ApprovedPlan, Effect, Outcome, Receipt, Terminal
 
 
 class Phase(StrEnum):
@@ -65,3 +65,22 @@ class Journal(Protocol):
     def save_review(self, steps: tuple[ReviewStep, ...], *, approved_utc: datetime) -> None: ...
     def advance(self, step: JournalStep, expected_phase: Phase, result: Transition) -> None: ...
     def load_unfinished(self) -> tuple[JournalStep, ...]: ...
+
+
+@dataclass(frozen=True, slots=True)
+class ActivityEntry:
+    """Display projection. Excludes credentials, raw effects and native handles."""
+
+    operation_id: str
+    step_no: int
+    action: str
+    target: str
+    provider: str
+    architecture: str
+    updated: datetime
+    phase: Phase
+    outcome: Outcome | None
+    verification: Verification | None
+    activation_pending: bool
+    restart_required: bool
+    has_receipt: bool

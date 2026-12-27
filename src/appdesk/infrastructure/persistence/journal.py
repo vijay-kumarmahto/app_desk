@@ -7,7 +7,7 @@ import re
 import sqlite3
 
 from appdesk.application.ports.persistence import (
-    JournalConflict, JournalStep, Phase, ReviewStep, Transition, Verification,
+    ActivityEntry, JournalConflict, JournalStep, Phase, ReviewStep, Transition, Verification,
 )
 from appdesk.domain.identity import InstallKey, Partition, TargetStamp
 from appdesk.domain.operations import ApprovedPlan, Effect, EffectKind, Outcome, Receipt, Terminal
@@ -190,3 +190,33 @@ class SQLiteJournal:
                 stamp, content, _decode_effects(required), _decode_effects(optional),
                 Receipt(op, binding, handle) if handle is not None else None))
         return tuple(steps)
+
+
+def read_activity(db: sqlite3.Connection) -> tuple[ActivityEntry, ...]:
+    """Keep every unfinished operation and the latest 50 completed operations."""
+    rows = db.execute("""
+        WITH operations AS (
+            SELECT operation_id, max(updated_utc) AS latest,
+                   max(phase <> 'closed') AS pending FROM step GROUP BY operation_id
+        ), recent AS (
+            SELECT operation_id FROM operations WHERE NOT pending
+            ORDER BY latest DESC, operation_id LIMIT 50
+        )
+        SELECT operation_id, step_no, action, target_id, updated_utc, phase, outcome,
+               verification, activation_pending, restart_required, native_reference IS NOT NULL
+        FROM operations JOIN step USING(operation_id) JOIN target USING(operation_id, step_no)
+        WHERE pending OR operation_id IN recent
+        ORDER BY pending DESC, latest DESC, operation_id, step_no
+    """)
+    entries = []
+    for (op, number, action, target, updated, phase, outcome, verification,
+         activation, restart, receipt) in rows:
+        version, _, provider, _, _, native, arch, slot = json.loads(target)
+        if version != 1:
+            raise JournalConflict("Unknown activity target encoding")
+        entries.append(ActivityEntry(
+            op, number, action, f"{native} ({slot})" if slot else native, provider, arch,
+            datetime.fromisoformat(updated), Phase(phase), Outcome(outcome) if outcome else None,
+            Verification(verification) if verification else None, bool(activation), bool(restart),
+            bool(receipt)))
+    return tuple(entries)
