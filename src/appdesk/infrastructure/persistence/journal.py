@@ -18,7 +18,7 @@ _ALLOWED = {
     Phase.DISPATCH_PENDING: {Phase.ACCEPTED, Phase.RECONCILING, Phase.UNRESOLVED, Phase.CLOSED},
     Phase.ACCEPTED: {Phase.RECONCILING, Phase.UNRESOLVED},
     Phase.RECONCILING: {Phase.CLOSED, Phase.UNRESOLVED},
-    Phase.UNRESOLVED: {Phase.RECONCILING},
+    Phase.UNRESOLVED: {Phase.RECONCILING, Phase.CLOSED},
     Phase.CLOSED: set(),
 }
 
@@ -62,8 +62,9 @@ def _validate(step: JournalStep, expected: Phase, change: Transition):
     if expected is Phase.REVIEWED:
         valid = (change.verification is Verification.NOT_STARTED
                  and outcome in (Outcome.SKIPPED, Outcome.CANCELLED))
-    elif expected is Phase.DISPATCH_PENDING:
-        valid = change.verification is Verification.REJECTED and outcome is Outcome.FAILED
+    elif expected in (Phase.DISPATCH_PENDING, Phase.UNRESOLVED):
+        valid = (step.receipt is None and change.verification is Verification.REJECTED
+                 and outcome is Outcome.FAILED)
     else:
         valid = change.verification is Verification.VERIFIED
     if not valid:

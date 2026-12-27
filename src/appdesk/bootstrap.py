@@ -1,7 +1,7 @@
 """Shared startup for the installed launcher and python -m appdesk."""
 
 import argparse
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 import os
 
 
@@ -13,6 +13,28 @@ def change_session():
 
     with change_owner() as owns_session:
         yield ChangeGate(owns_session)
+
+
+def recover_state(readers) -> bool:
+    """Inspect existing state only. Missing state never triggers initialization."""
+    import sqlite3
+    from .application.operations.recovery import Recovery
+    from .application.operations.reservations import ChangeGate
+    from .application.ports.persistence import JournalConflict
+    from .infrastructure.linux.change_owner import change_owner
+    from .infrastructure.persistence.journal import SQLiteJournal
+    from .infrastructure.persistence.sqlite import StateUnavailable, open_state, state_path
+
+    if not state_path().is_file():
+        return False
+    with change_owner() as owns_session:
+        if not owns_session():
+            return False
+        try:
+            with closing(open_state()) as db:
+                return Recovery(SQLiteJournal(db), ChangeGate(owns_session), readers).reconcile()
+        except (StateUnavailable, JournalConflict, sqlite3.Error, ValueError, TypeError):
+            return False
 
 
 def _service(partition, reader, probe, *, cache=True):
@@ -105,6 +127,8 @@ def main() -> int:
     from .infrastructure.providers.debian.details import read_details
     from .infrastructure.providers.flatpak.permissions import read_permissions
 
+    # The preview has no native transaction bindings. Unverifiable work stays paused.
+    recover_state({})
     storage = StorageService()
     details = DetailsService({"dpkg": read_details, "flatpak": read_permissions},
                              storage=storage)

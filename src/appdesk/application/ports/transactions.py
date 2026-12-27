@@ -1,7 +1,10 @@
 """Native transaction boundaries. Read-only providers need none of these ports."""
 
+from dataclasses import dataclass
 from typing import Protocol
 
+from appdesk.application.ports.persistence import JournalStep
+from appdesk.domain.identity import TargetStamp
 from appdesk.domain.operations import (
     ApprovedPlan, Block, CancelRequestResult, Intent, Observation, Plan,
     Receipt, Rejected, Terminal, Uncertain,
@@ -21,4 +24,29 @@ class TransactionPort(Protocol):
 class CancellationPort(Protocol):
     def cancel(self, receipt: Receipt) -> CancelRequestResult:
         """Request cancellation. Only later observation can establish its outcome."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class Correlation:
+    """Native evidence for a request whose receipt was never recorded."""
+
+    operation_id: str
+    step_no: int
+    binding: str
+    target: TargetStamp
+    result: Terminal | Rejected
+
+
+class RecoveryReader(Protocol):
+    """Read-only provider surface. No planning, authorization or dispatch."""
+
+    def correlate(self, step: JournalStep) -> Correlation | None:
+        """Find authoritative native completion or pre-effect rejection for this request."""
+        ...
+
+    def observe(self, receipt: Receipt) -> Observation: ...
+
+    def verify(self, step: JournalStep, result: Terminal) -> bool:
+        """Independently check the reviewed postconditions against current state."""
         ...

@@ -1494,3 +1494,36 @@ APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY
 
 Next eligible ID is 48, read-only startup reconciliation and fresh consent
 for unstarted work.
+
+## Phase 48 — Startup reconciliation without replay
+
+**48 / PASS / Development Plan revision 1**
+
+`bootstrap.recover_state(readers)` opens only existing state under exclusive
+session ownership. `application/operations/recovery.py` adds Recovery.reconcile()
+and shares verified_result() with coordinator.py. Reviewed steps close skipped
+and require fresh consent. Pending work needs native correlation for the
+operation, step, binding and target. Accepted work uses the original receipt.
+Terminal results require independent verification. Missing evidence keeps
+changes paused. Closed rows are left untouched. The read-only RecoveryReader
+in ports/transactions.py has no submit method. Persistence journal.py permits
+a late proven pre-effect rejection for unresolved work without a receipt.
+
+`tests/test_recovery.py` interrupts child processes at reviewed, before and
+after simulated submission, accepted and reconciling boundaries. SQLite
+reopens and repeated recovery left zero calls before and one after submission.
+All eight recovery tests, 13 coordinator tests, eight journal tests and the
+startup test passed. All 266 tests passed with native checks and GTK Broadway
+(session log /tmp/appdesk48-native.log).
+
+```bash
+.venv/bin/python -m unittest discover -s tests -p test_recovery.py
+.venv/bin/python -m unittest discover -s tests -p test_coordinator.py
+.venv/bin/python -m unittest discover -s tests -p test_journal.py
+.venv/bin/python -m unittest discover -s tests -p test_startup.py
+APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:17 GTK_A11Y=none GSETTINGS_BACKEND=memory .venv/bin/python -W ignore::DeprecationWarning -m unittest discover -s tests -v
+```
+
+The preview registers no native transaction readers or writers. Provider
+evidence was simulated. Unverifiable work remains pending manual investigation
+or a supported reader. Next eligible ID is 49, Activity and retry verification.

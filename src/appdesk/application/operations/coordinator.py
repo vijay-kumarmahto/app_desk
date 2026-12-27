@@ -16,6 +16,7 @@ from appdesk.domain.operations import (
 )
 from appdesk.domain.protection import EffectEvidence, ScopeGuarantee
 from .planning import prepare_review
+from .recovery import verified_result
 from .reservations import ChangeGate, Reservation
 
 
@@ -146,11 +147,7 @@ class Coordinator:
         if not isinstance(result, Terminal):
             return self._uncertain(step, plan.intent)
         step = self._advance(step, Phase.RECONCILING)
-        try:
-            verified = self.verify(plan, result)
-        except Exception:
-            verified = False
-        if verified is not True:
+        if not verified_result(plan, result, self.verify):
             return self._uncertain(step, plan.intent)
         self._close(step, result, Verification.VERIFIED, invalidate=plan.intent)
         return result
