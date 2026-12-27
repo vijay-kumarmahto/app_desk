@@ -1464,3 +1464,33 @@ APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY
 ```
 
 Next eligible ID is 47, a single fake writer through the coordinator.
+
+## Phase 47 — Single-step transaction coordinator
+
+**47 / PASS / Development Plan revision 1**
+
+`application/operations/coordinator.py` adds Coordinator.run(intent, confirm)
+and poll() for one binding on a serialized worker. The caller supplies live
+effect assessments, authorization, postcondition verification and invalidation.
+`reservations.py` adds ChangeGate.holds(operation_id) for ownership rechecks.
+Reviewed intent and pending dispatch commit before apply. Receipt persistence
+precedes observation. Lost replies become unresolved and keep the gate held.
+Storage errors propagate with changes paused. A returned handle remains in
+memory if saving it fails. No native writer, UI dispatch, multi-step cleanup
+or startup recovery is enabled.
+
+All 13 tests in tests/test_coordinator.py passed using a simulated writer,
+real SQLite journal and independent reader. Rejection produced zero effects.
+Timeout after one effect did not replay. Tests cover late expiry, ownership
+loss, previous unfinished work, polling and failed journal transitions.
+Three architecture tests passed. All 258 tests passed with GTK Broadway and
+native checks (session log /tmp/appdesk47-native.log).
+
+```bash
+.venv/bin/python -m unittest discover -s tests -p test_coordinator.py
+.venv/bin/python -m unittest discover -s tests -p test_architecture.py
+APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:17 GTK_A11Y=none GSETTINGS_BACKEND=memory .venv/bin/python -W ignore::DeprecationWarning -m unittest discover -s tests -v
+```
+
+Next eligible ID is 48, read-only startup reconciliation and fresh consent
+for unstarted work.

@@ -50,6 +50,11 @@ class ChangeGate:
             self._seen.add(operation_id)
             return Reservation(Decision.ACQUIRED, operation_id)
 
+    def holds(self, operation_id: str) -> bool:
+        """Recheck session ownership after authorization or storage waits."""
+        with self._lock:
+            return self._active is not None and self._active == operation_id and self._owns_session()
+
     def release(self, operation_id: str) -> None:
         with self._lock:
             if (not self._owns_session() or type(operation_id) is not str
