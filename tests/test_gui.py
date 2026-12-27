@@ -902,3 +902,86 @@ class ShellTest(unittest.TestCase):
         self.assertIn("network", fields["Declared access"].get_subtitle())
         self.assertIn("Unknown", fields["Effective access"].get_subtitle())
         self.assertNotIn("!network", fields["Overrides"].get_subtitle())
+
+    def test_quick_actions_capture_copy_across_reorder_and_removal(self):
+        from dataclasses import replace
+        from unittest.mock import Mock, patch
+        from gi.repository import Gdk, Gtk
+        from appdesk.domain.evidence import Coverage, ReadPage
+        from appdesk.infrastructure.persistence.preferences import Preferences
+        from appdesk.presentation.main_window import MainWindow
+        from test_inventory_filters import item
+
+        first = item("editor")
+        second = replace(first, key=replace(first.key, architecture="i386"), verified=False)
+        other = item("viewer")
+        root = first.key.partition
+        service = Mock(partition=root)
+        service.discover.side_effect = [
+            ReadPage(root, 1, "all", Coverage.COMPLETE, (first, second, other)),
+            ReadPage(root, 2, "all", Coverage.COMPLETE, (first, other)),
+        ]
+        window = MainWindow(self.app, Preferences(), service)
+        self.addCleanup(window.destroy)
+        window.present()
+        window.stack.set_visible_child_name("installed")
+        page = window.stack.get_visible_child()
+        self.wait_for_inventory(page)
+
+        def button():
+            return next((b for b, key in page._buttons.items()
+                         if key == first.key and b.get_width() > 0), None)
+
+        def choose_details(menu):
+            self.wait_until(lambda: menu.get_width() > 0)
+            if isinstance(window.get_focus(), Gtk.ScrolledWindow):
+                menu.child_focus(Gtk.DirectionType.DOWN)
+            self.assertTrue(window.get_focus().is_ancestor(menu), repr(window.get_focus()))
+            self.assertTrue(window.get_focus().activate(), repr(window.get_focus()))
+
+        for route in ("ellipsis", "keyboard", "right-click", "menu-key"):
+            with self.subTest(route=route):
+                self.wait_until(button)
+                target = button()
+                if route == "ellipsis":
+                    target.emit("clicked")
+                elif route == "right-click":
+                    ok, bounds = target.compute_bounds(page.table)
+                    self.assertTrue(ok)
+                    page.context_click.emit("pressed", 1, 40, bounds.get_y() + bounds.get_height() / 2)
+                else:
+                    if route == "keyboard":
+                        position = next(i for i, row in enumerate(page.rows) if row.item.key == first.key)
+                        page.table.scroll_to(position, None, Gtk.ListScrollFlags.FOCUS, None)
+                        self.wait_until(lambda: page._row_button(window.get_focus()) == target)
+                        key, modifiers = Gdk.KEY_F10, Gdk.ModifierType.SHIFT_MASK
+                    else:
+                        target.grab_focus()
+                        key, modifiers = Gdk.KEY_Menu, Gdk.ModifierType(0)
+                    self.assertTrue(page.menu_keys.emit("key-pressed", key, 0, modifiers))
+                menu = page.menu
+                self.assertIsNotNone(menu)
+                model = menu.get_menu_model()
+                title = model.get_item_attribute_value(0, "label", None).get_string()
+                self.assertIn("editor · deb · system · amd64", title)
+                section = model.get_item_link(0, "section")
+                self.assertEqual(section.get_n_items(), 1)
+                self.assertEqual(section.get_item_attribute_value(0, "label", None).get_string(), "Details")
+                before = page.rows.get_item(0).item.key
+                page.filters.sort.set_selected(1 - page.filters.sort.get_selected())
+                self.assertNotEqual(page.rows.get_item(0).item.key, before)
+                choose_details(menu)
+                self.wait_until(lambda: page.drawer.item is not None, 1500)
+                self.assertEqual(page.drawer.item.key, first.key)
+                page.drawer.close_button.emit("clicked")
+
+        self.wait_until(lambda: any(b.get_width() and k == second.key for b, k in page._buttons.items()))
+        next(b for b, k in page._buttons.items() if k == second.key).emit("clicked")
+        menu = page.menu
+        page.refresh.emit("clicked")
+        self.wait_for_inventory(page)
+        with patch.object(page.notifications, "add_toast") as toast:
+            choose_details(menu)
+            self.wait_until(lambda: toast.called, 1500)
+            toast.assert_called_once()
+        self.assertIsNone(page.drawer.item)

@@ -41,3 +41,12 @@ class DetailsTest(unittest.TestCase):
             read_details(replace(first, version="old"), lambda: False, directory)
         with self.assertRaises(ValueError):
             read_details(replace(first, key=replace(first.key, native_instance="*")), lambda: False, directory)
+
+    def test_actions_require_exact_key_and_never_enable_management(self):
+        from appdesk.application.details import QuickAction, actions_for
+
+        row = replace(item("system"), verified=False, metadata=Metadata(protection="Essential"))
+        other = replace(row.key, architecture="i386")
+        self.assertEqual(actions_for(row.key, {row.key: row}), (QuickAction.DETAILS,))
+        self.assertEqual(actions_for(other, {row.key: row}), ())
+        self.assertEqual(actions_for(other, {other: row}), ())

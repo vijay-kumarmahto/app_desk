@@ -31,6 +31,8 @@ class DetailsDrawer:
         self.title = Gtk.Label(wrap=True, selectable=True, xalign=0)
         self.title.add_css_class("title-1")
         body.append(self.title)
+        body.append(Gtk.Label(label="Read-only preview. Opening and managing apps are unavailable.",
+                              xalign=0, wrap=True, css_classes=["dim-label"]))
         self.notice = Gtk.Label(wrap=True, xalign=0)
         body.append(self.notice)
         self.retry = Gtk.Button(label="Refresh inventory", halign=Gtk.Align.START)

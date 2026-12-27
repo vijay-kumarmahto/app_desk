@@ -764,3 +764,32 @@ extracted package directly, including comparison with dpkg, snapd and the
 Flatpak user root. See the Phase 28 support matrix for qualified scope.
 
 Next eligible ID is 29, Details-only actions bound to the captured installation key.
+
+## Phase 29 — Installation-specific quick actions
+
+**29 / PASS / Development Plan revision 1 (27 December 2026)**
+
+application/details.py exposes actions_for(key, snapshot). Only Details
+is available, including for protected or unverified observations.
+presentation/installed/page.py captures the InstallKey on right-click,
+Shift+F10, Menu key or ellipsis. Row activation and the menu share the
+same dispatcher. It resolves the key against the latest inventory before
+opening the drawer, or shows a toast if the installation disappeared.
+presentation/installed/details.py explains the read-only limitation.
+
+Tests in test_gui.py activate the focused GTK menu item after sorting
+same-name copies on different architectures, then repeat after removal.
+This caught early menu cleanup during activation. The handler now stays
+attached until GTK finishes dispatching the event. test_details.py checks
+missing, mismatched and unverified identities. No package actions enabled.
+
+Ubuntu 26.04.1, GTK Broadway :84. Focused tests passed 8/8 and the full
+native and GTK suite passed 135/135. The Phase 28 DEB remains unchanged.
+
+```bash
+export APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:84 GTK_A11Y=none GSETTINGS_BACKEND=memory
+.venv/bin/python -m unittest discover -s tests -v -k actions -k details
+.venv/bin/python -m unittest discover -s tests -v
+```
+
+Next eligible ID is 30, verified desktop launcher aliases and ambiguous candidates.

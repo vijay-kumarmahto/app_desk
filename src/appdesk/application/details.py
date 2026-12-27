@@ -1,10 +1,21 @@
 """Read-only details bound to one observed installation and request."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from enum import Enum
 
 from appdesk.domain.identity import InstallKey
 from appdesk.domain.software import Installation, Metadata
+
+
+class QuickAction(Enum):
+    DETAILS = "Details"
+
+
+def actions_for(key: InstallKey, snapshot: Mapping[InstallKey, Installation]) -> tuple[QuickAction, ...]:
+    """Every observed copy can be inspected, including stale and protected rows."""
+    item = snapshot.get(key)
+    return (QuickAction.DETAILS,) if item is not None and item.key == key else ()
 
 
 @dataclass(frozen=True, slots=True)

@@ -6,8 +6,9 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gio, GLib, GObject, Gtk, Pango
+from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk, Pango
 
+from appdesk.application.details import QuickAction, actions_for
 from appdesk.application.inventory import InventoryCriteria, InventoryService, InventoryView, source_label
 from appdesk.application.sources import InventorySource, InventoryPage
 from appdesk.application.ports.discovery import InventoryScope
@@ -154,6 +155,17 @@ class InstalledPage(Adw.Bin):
             _column("Status", self._status_text),
         ):
             self.table.append_column(column)
+        self._buttons = {}
+        self.menu = None
+        self.table.append_column(self._action_column())
+        self.context_click = Gtk.GestureClick(button=Gdk.BUTTON_SECONDARY)
+        self.context_click.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        self.context_click.connect("pressed", self._right_click)
+        self.table.add_controller(self.context_click)
+        self.menu_keys = Gtk.EventControllerKey()
+        self.menu_keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        self.menu_keys.connect("key-pressed", self._menu_key)
+        self.table.add_controller(self.menu_keys)
         self.scroller = Gtk.ScrolledWindow(child=self.table, vexpand=True)
         self.pager = Gtk.Box(spacing=12, halign=Gtk.Align.CENTER)
         self.previous = Gtk.Button(label="Previous")
@@ -169,7 +181,8 @@ class InstalledPage(Adw.Bin):
         for widget in (self.filters, toolbar, self.warning, self.status, self.scroller, self.pager):
             box.append(widget)
         self.drawer = DetailsDrawer(box, jobs, details, self._refresh)
-        self.set_child(self.drawer.split)
+        self.notifications = Adw.ToastOverlay(child=self.drawer.split)
+        self.set_child(self.notifications)
         self.table.set_single_click_activate(True)
         self.table.connect("activate", self._activate_row)
         self.connect("map", self._first_load)
@@ -179,7 +192,106 @@ class InstalledPage(Adw.Bin):
     def _activate_row(self, table, position):
         row = self.rows.get_item(position)
         if row is not None:
-            self.drawer.open(row.item, row.item.key in self.stale)
+            self._dispatch(row.item.key, QuickAction.DETAILS)
+
+    def _dispatch(self, key, action):
+        if action not in actions_for(key, self._snapshot):
+            self.notifications.add_toast(Adw.Toast(title="Installation no longer available"))
+            return
+        if action is QuickAction.DETAILS:
+            self.drawer.open(self._snapshot[key], key in self.stale)
+
+    def _action_column(self):
+        factory = Gtk.SignalListItemFactory()
+
+        def setup(_, cell):
+            button = Gtk.Button(icon_name="view-more-symbolic", valign=Gtk.Align.CENTER)
+            button.add_css_class("flat")
+            button.connect("clicked", self._ellipsis)
+            cell.set_activatable(False)
+            cell.set_child(button)
+
+        def bind(_, cell):
+            button = cell.get_child()
+            item = cell.get_item().item
+            self._buttons[button] = item.key
+            label = f"Actions for {item.name} · {source_label(item)} · {_scope_text(item)} · {item.key.architecture}"
+            button.set_tooltip_text(label)
+            button.update_property([Gtk.AccessibleProperty.LABEL], [label])
+
+        factory.connect("setup", setup)
+        factory.connect("bind", bind)
+        factory.connect("unbind", lambda _, cell: self._buttons.pop(cell.get_child(), None))
+        return Gtk.ColumnViewColumn(title="Actions", factory=factory)
+
+    def _row_button(self, widget):
+        # The ColumnView row contains both the focused cell and its bound button.
+        while widget is not None and widget != self.table:
+            if widget.get_css_name() == "row":
+                return next((b for b in self._buttons if b.is_ancestor(widget)), None)
+            widget = widget.get_parent()
+        return None
+
+    def _right_click(self, gesture, count, x, y):
+        button = self._row_button(self.table.pick(x, y, Gtk.PickFlags.DEFAULT))
+        if button is not None and count == 1:
+            gesture.set_state(Gtk.EventSequenceState.CLAIMED)
+            self._popup(self._buttons[button], x, y)
+
+    def _menu_key(self, controller, key, code, modifiers):
+        if key != Gdk.KEY_Menu and not (key == Gdk.KEY_F10 and modifiers & Gdk.ModifierType.SHIFT_MASK):
+            return False
+        button = self._row_button(self.get_root().get_focus())
+        if button is None:
+            return False
+        self._ellipsis(button)
+        return True
+
+    def _ellipsis(self, button):
+        ok, bounds = button.compute_bounds(self.table)
+        if ok and button in self._buttons:
+            self._popup(self._buttons[button], bounds.get_x(), bounds.get_y() + bounds.get_height())
+
+    def _popup(self, key, x, y):
+        actions = actions_for(key, self._snapshot)
+        if not actions:
+            return
+        if self.menu:
+            self.menu.popdown()
+        item = self._snapshot[key]
+        title = f"{item.name} · {source_label(item)} · {_scope_text(item)} · {key.architecture}"
+        model = Gio.Menu()
+        section = Gio.Menu()
+        group = Gio.SimpleActionGroup()
+        for action in actions:
+            name = action.name.lower()
+            handler = Gio.SimpleAction.new(name, None)
+            handler.connect("activate", self._choose, key, action)
+            group.add_action(handler)
+            section.append(action.value, f"row.{name}")
+        model.append_section(title, section)
+        # Parent to the stable table so recycling a cell cannot retarget the menu.
+        menu = Gtk.PopoverMenu.new_from_model(model)
+        menu.insert_action_group("row", group)
+        menu.set_parent(self.table)
+        rect = Gdk.Rectangle()
+        rect.x, rect.y, rect.width, rect.height = int(x), int(y), 1, 1
+        menu.set_pointing_to(rect)
+        menu.connect("closed", self._closed)
+        self.menu = menu
+        menu.popup()
+
+    def _closed(self, menu):
+        if self.menu == menu:
+            self.menu = None
+        # GTK closes a menu before invoking its action. Keep the action
+        # group attached until the current event has finished.
+        GLib.idle_add(menu.unparent)
+
+    def _choose(self, handler, parameter, key, action):
+        if self.menu:
+            self.menu.popdown()
+        self._dispatch(key, action)
 
     def _status_text(self, item):
         status = item.state.value.title()
@@ -307,6 +419,7 @@ class InstalledPage(Adw.Bin):
                 summary = "Unavailable" if state.inaccessible else "Incomplete"
             progress.append(f"{label} · {summary}")
 
+        self._snapshot = {item.key: item for item in items}
         self.drawer.reconcile(items, self.stale)
         criteria = self.filters.criteria(self.query)
         had_rows = bool(items)
