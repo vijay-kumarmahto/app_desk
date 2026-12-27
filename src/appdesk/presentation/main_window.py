@@ -22,7 +22,7 @@ PAGES = (
 @dataclass
 class TabState:
     query: str = ""
-    focus_key: str = "tabs"
+    focus: Gtk.Widget | None = None
 
 
 class ModulePage(Adw.Bin):
@@ -65,7 +65,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.settings = Gtk.Button(icon_name="emblem-system-symbolic",
                                    tooltip_text="Settings", margin_start=12)
         self.theme = ThemeButton(preferences)
-        self.settings.connect("clicked", self.theme.show_settings)
+        self.settings.connect("clicked", self.theme.show_settings, self.stack.get_child_by_name("installed"))
         header = Gtk.CenterBox(margin_start=24, margin_end=24, margin_top=10,
                                margin_bottom=10)
         header.set_start_widget(left)
@@ -90,11 +90,17 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _remember_focus(self, *_):
         focus = self.get_focus()
+        if focus is None:
+            return
+        state = self.states[self._active]
+        if focus.is_ancestor(self.stack.get_child_by_name(self._active)):
+            state.focus = focus
+            return
         # Moving through the switcher should preserve the control we left.
         for key in ("search", "theme", "settings", "menu"):
             widget = getattr(self, key)
-            if focus and (focus == widget or focus.is_ancestor(widget)):
-                self.states[self._active].focus_key = key
+            if focus == widget or focus.is_ancestor(widget):
+                state.focus = widget
                 break
 
     def _switch(self, *_):
@@ -104,11 +110,11 @@ class MainWindow(Adw.ApplicationWindow):
         with self.search.handler_block(self._changed_id):
             self.search.set_placeholder_text(f"Search {self._active.title()}")
             self.search.set_text(state.query)
-        if state.focus_key == "tabs":
+        target = state.focus
+        if not (target and target.get_root() == self and target.is_visible()
+                and target.is_sensitive() and target.grab_focus()):
             if not self.tabs.get_focus_child():
                 self.tabs.child_focus(Gtk.DirectionType.TAB_FORWARD)
-        else:
-            getattr(self, state.focus_key).grab_focus()
         self._dispatch()
 
     def _cancel_pending(self):

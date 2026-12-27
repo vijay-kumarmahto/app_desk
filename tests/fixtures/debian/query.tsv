@@ -1,5 +1,5 @@
-damaged	amd64	install reinstreq installed	2.1
-interrupted	amd64	install ok half-configured	4.5
-libexample	amd64	install ok installed	1:2.0-3
-libexample	i386	hold ok installed	1:2.0-3
-old-editor	all	deinstall ok config-files	1.2
+damaged	amd64	install reinstreq installed	2.1	misc	25
+interrupted	amd64	install ok half-configured	4.5	misc	25
+libexample	amd64	install ok installed	1:2.0-3	libs	1024
+libexample	i386	hold ok installed	1:2.0-3	libs	1024
+old-editor	all	deinstall ok config-files	1.2	misc	25

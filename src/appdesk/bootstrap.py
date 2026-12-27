@@ -4,13 +4,21 @@ import argparse
 import os
 
 
-def build_inventory():
+def _service(partition, reader, probe):
     from .application.capabilities import CapabilityRegistry
     from .application.inventory import InventoryService
     from .domain.capabilities import ReadOperation
-    from .domain.identity import Partition
     from .infrastructure.environment import probe_environment
     from .infrastructure.persistence.projections import InventoryCache
+
+    registry = CapabilityRegistry()
+    registry.register(ReadOperation.INVENTORY, partition, reader)
+    return InventoryService(registry, partition, lambda generation: probe_environment(
+        partition.environment, generation, {partition: probe}), cache=InventoryCache())
+
+
+def build_inventory():
+    from .domain.identity import Partition
     from .infrastructure.providers.debian.probe import probe_dpkg
 
     def reader():
@@ -18,11 +26,34 @@ def build_inventory():
 
         return DpkgReader()
 
-    partition = Partition("host", "dpkg", "system", "system")
-    registry = CapabilityRegistry()
-    registry.register(ReadOperation.INVENTORY, partition, reader)
-    return InventoryService(registry, partition, lambda generation: probe_environment(
-        partition.environment, generation, {partition: probe_dpkg}), cache=InventoryCache())
+    return _service(Partition("host", "dpkg", "system", "system"), reader, probe_dpkg)
+
+
+def _flatpak_roots(generation, token):
+    from functools import partial
+    from .infrastructure.environment import probe_environment
+    from .infrastructure.providers.flatpak.inventory import FlatpakReader
+    from .infrastructure.providers.flatpak.probe import probe_flatpak
+
+    environment = probe_environment("host", generation, {}).environment
+    probe = probe_flatpak(environment, token)
+    services = tuple(_service(root.partition, partial(FlatpakReader, root, token), lambda: True)
+                     for root in probe.roots)
+    return services, probe.diagnostics
+
+
+def build_sources():
+    from .application.sources import InventorySource
+    from .domain.identity import Partition
+    from .infrastructure.providers.snap.inventory import SNAP_HOST, SnapReader
+
+    # The bounded inventory request also tests connectivity. Avoid a second GET.
+    snap = _service(SNAP_HOST, SnapReader, lambda: True)
+    return (
+        InventorySource.single("Debian", build_inventory()),
+        InventorySource.single("Snap", snap),
+        InventorySource("Flatpak", Partition("host", "flatpak", "roots", "system"), _flatpak_roots),
+    )
 
 
 def main() -> int:
@@ -39,4 +70,4 @@ def main() -> int:
     from .infrastructure.persistence.preferences import Preferences
     from .presentation.main_window import run
 
-    return run(Preferences(), inventory=build_inventory())
+    return run(Preferences(), inventory=build_sources())

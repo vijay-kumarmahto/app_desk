@@ -46,6 +46,10 @@ class CapabilityRegistry:
             reader = factory()
             if not callable(getattr(reader, operation.value, None)):
                 return Unavailable("Reader does not support this operation")
-        except (ImportError, OSError) as error:
-            return Unavailable(f"Reader unavailable: {error}")
+        except ImportError:
+            return Unavailable("Reader unavailable: missing binding. Check provider installation.")
+        except PermissionError:
+            return Unavailable("Reader access denied. Check permissions.")
+        except OSError:
+            return Unavailable("Reader unavailable. Retry the scan.")
         return Binding(partition, operation, reader, snapshot.generation, datetime.now(timezone.utc))

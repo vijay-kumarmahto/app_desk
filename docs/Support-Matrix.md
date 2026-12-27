@@ -218,3 +218,13 @@ SRS Feature 14 covers source selection only; F14a is an LLD installation subsect
 ## Update rule
 
 When a phase passes, update only the exact affected row(s) and append evidence to the [work log](Work-Log.md). A passing fixture test alone changes no row to `validated`. New builds, provider versions, roots or operations require their own qualification evidence; one successful combination never implies another.
+
+## Phase 22 development evidence · 27 December 2026
+
+The Phase 15 tables above are a historical snapshot. The current development
+shell enables read-only inventory for visible host dpkg and snapd databases
+and discovered Flatpak user, default system and named system installations.
+Unavailable sources report their own failure and can be retried. See
+[Phase 22](Work-Log.md#phase-22--combined-installed-inventory) for native
+comparisons, including temporary Flatpak roots. Packaged B1 qualification
+remains scheduled for Phase 28. No write capability has been enabled.

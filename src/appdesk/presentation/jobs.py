@@ -11,6 +11,7 @@ from appdesk.application.ports.discovery import InventoryScope
 from appdesk.domain.evidence import Coverage, ReadPage
 from appdesk.domain.identity import Partition
 from appdesk.domain.software import Installation
+from appdesk.application.sources import InventoryPage
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,8 +30,9 @@ class ReadRequest:
                         Coverage.INCOMPLETE, reason=reason)
 
 
-type Reader = Callable[[ReadRequest], ReadPage[Installation]]
-type Receiver = Callable[[ReadRequest, ReadPage[Installation]], None]
+type JobResult = ReadPage[Installation] | ReadPage[InventoryPage]
+type Reader = Callable[[ReadRequest], JobResult]
+type Receiver = Callable[[ReadRequest, JobResult], None]
 type Key = tuple[str, Partition]
 
 

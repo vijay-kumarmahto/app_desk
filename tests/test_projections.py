@@ -116,3 +116,35 @@ class ProjectionTest(unittest.TestCase):
         with closing(open_cache()) as other:
             self.assertEqual(other.execute("SELECT published FROM inventory_scan").fetchone(), (1,))
             self.assertEqual(other.execute("SELECT name FROM installation").fetchall(), [("editor",)])
+
+    def test_residual_ends_occupancy_once_across_reopen(self):
+        for state, expected in (("installed", 1), ("residual", 1), ("residual", 1),
+                                ("installed", 2), ("broken", 2), ("installed", 2),
+                                ("residual", 2), (None, None), ("installed", 3)):
+            page = self.scan("editor") if state else self.scan()
+            if state:
+                item = replace(page.records[0], state=InstallationState(state))
+                page = replace(page, records=(item,))
+            with closing(open_cache()) as writer:
+                self.assertTrue(publish_inventory(writer, page))
+            self.assertEqual([r[2] for r in self.rows()], [expected] if state else [])
+
+    def test_cancel_during_publication_rolls_back_every_table(self):
+        self.assertTrue(publish_inventory(self.db, self.scan("editor")))
+        for statement in ("INSERT OR REPLACE INTO installation", "DELETE FROM installation",
+                          "UPDATE inventory_scan SET published"):
+            with self.subTest(statement=statement):
+                page = self.scan("replacement")
+                seen = []
+                self.db.set_trace_callback(
+                    lambda sql: seen.append(sql) if statement in sql else None)
+                try:
+                    result = publish_inventory(self.db, page, cancelled=lambda: bool(seen))
+                finally:
+                    self.db.set_trace_callback(None)
+                self.assertTrue(seen)
+                self.assertFalse(result)
+                self.assertEqual(self.rows(), [("editor", 1, 1)])
+                self.assertEqual(self.db.execute("SELECT * FROM retired_installation").fetchall(), [])
+                self.assertEqual(self.db.execute(
+                    "SELECT pending, published FROM inventory_scan").fetchone(), (1, 1))

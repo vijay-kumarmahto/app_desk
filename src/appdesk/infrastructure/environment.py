@@ -37,7 +37,7 @@ def probe_environment(environment: str, generation: int,
             reason = "Permission denied"
         except (FileNotFoundError, ImportError):
             reason = "Root or probe dependency missing"
-        except OSError as error:
-            reason = f"Root probe failed: {error}"
+        except OSError:
+            reason = "Root probe failed. Retry the scan."
         roots.append(RootAccess(partition, reason))
     return EnvironmentSnapshot(environment, uid, generation, datetime.now(timezone.utc), tuple(roots))

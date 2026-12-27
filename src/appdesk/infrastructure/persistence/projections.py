@@ -75,7 +75,7 @@ def publish_inventory(db: sqlite3.Connection, page: ReadPage[Installation], *,
         if not claimed.rowcount or not complete:
             return False
 
-        # Preserve incarnation on upgrades. Only a confirmed absence closes a slot.
+        # Preserve incarnation on upgrades. Residual configuration ends active occupancy.
         db.executemany("""
             INSERT OR REPLACE INTO installation (
                 install_key, partition, app_key, name, normalized_name, normalized_native_id,
@@ -83,10 +83,14 @@ def publish_inventory(db: sqlite3.Connection, page: ReadPage[Installation], *,
                 generation, observed_at_utc, stale, incarnation
             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
                       0, coalesce(
-                          (SELECT incarnation FROM installation WHERE install_key = ?1),
+                          (SELECT incarnation + (state = 'residual' AND ?13 != 'residual')
+                           FROM installation WHERE install_key = ?1),
                           (SELECT incarnation + 1 FROM retired_installation WHERE install_key = ?1),
                           1))
         """, rows)
+        if cancelled():
+            db.rollback()
+            return False
         args = (partition, page.generation)
         db.execute("""
             INSERT OR REPLACE INTO retired_installation (install_key, incarnation)
@@ -96,6 +100,10 @@ def publish_inventory(db: sqlite3.Connection, page: ReadPage[Installation], *,
         db.execute("DELETE FROM installation WHERE partition = ? AND generation < ?", args)
         db.execute("UPDATE inventory_scan SET published = generation WHERE partition = ?",
                    (partition,))
+        # Last cooperative cancellation point before the transaction commits.
+        if cancelled():
+            db.rollback()
+            return False
         return True
 
 

@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import sqlite3
 import stat
+from threading import Lock
 from tempfile import TemporaryDirectory, mkdtemp
 
 
@@ -43,6 +44,28 @@ def _backup(path: Path, version: int):
         copy.replace(path.with_suffix(f".v{version}.bak"))
 
 
+# First schema version requiring each table and its persisted columns.
+_REQUIRED = {
+    "installation": (1, """install_key partition app_key name normalized_name normalized_native_id
+                         software_type scope input_format origin version revision state incarnation
+                         verified generation observed_at_utc stale"""),
+    "inventory_scan": (3, "partition generation pending published"),
+    "retired_installation": (3, "install_key incarnation"),
+}
+
+
+def _check_schema(db, version):
+    tables = {row[0] for row in db.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
+    for table, (introduced, columns) in _REQUIRED.items():
+        if version < introduced:
+            continue
+        if table not in tables:
+            raise _CorruptCache
+        actual = {row[1] for row in db.execute("SELECT * FROM pragma_table_info(?)", (table,))}
+        if not actual.issuperset(columns.split()):
+            raise _CorruptCache
+
+
 def _open(path: Path) -> sqlite3.Connection:
     if not path.exists():
         path.touch(mode=0o600, exist_ok=False)
@@ -56,10 +79,7 @@ def _open(path: Path) -> sqlite3.Connection:
             raise ValueError(f"Unsupported cache schema version {version}")
         if db.execute("PRAGMA quick_check").fetchone() != ("ok",):
             raise _CorruptCache
-        if version and not db.execute(
-            "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='installation'"
-        ).fetchone():
-            raise _CorruptCache
+        _check_schema(db, version)
         if 0 < version < len(_SCRIPTS):
             _backup(path, version)
         for index in range(version, len(_SCRIPTS)):
@@ -78,7 +98,16 @@ class _CorruptCache(Exception):
     pass
 
 
+_open_lock = Lock()
+
+
 def open_cache() -> sqlite3.Connection:
+    # Serialize local opens so concurrent providers do not contend on LOCK_NB.
+    with _open_lock:
+        return _open_cache()
+
+
+def _open_cache() -> sqlite3.Connection:
     """Return a caller-owned connection. Only confirmed corruption triggers recovery."""
     path = cache_path()
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)

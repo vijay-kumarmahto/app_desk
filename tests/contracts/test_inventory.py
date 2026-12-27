@@ -85,3 +85,9 @@ class InventoryContractTest(unittest.TestCase):
         self.assertEqual(page.coverage, Coverage.INCOMPLETE)
         self.assertEqual(page.records, (self.item,))
         self.assertIn("cancelled", page.reason)
+
+    def test_cancellation_during_terminal_page(self):
+        reader = FixtureReader({None: self.empty})
+        page = read_inventory(reader, self.scope, cancelled=lambda: bool(reader.calls))
+        self.assertEqual(page.coverage, Coverage.INCOMPLETE)
+        self.assertIn("cancelled", page.reason)

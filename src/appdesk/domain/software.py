@@ -7,6 +7,11 @@ from .evidence import validate_generation
 from .identity import InstallKey
 
 
+def optional_bytes(value: object) -> int | None:
+    """Ignore invalid provider estimates outside the unsigned 64-bit byte range."""
+    return value if type(value) is int and 0 <= value < 2**64 else None
+
+
 class InstallationState(Enum):
     INSTALLED = "installed"
     BROKEN = "broken"
@@ -27,11 +32,18 @@ class Installation:
     verified: bool
     generation: int
     app_key: str | None = None
+    verified_aliases: tuple[str, ...] = ()
+    installed_bytes: int | None = None
 
     def __post_init__(self):
         validate_generation(self.generation)
+        if self.installed_bytes is not None and optional_bytes(self.installed_bytes) is None:
+            raise ValueError("Expected unsigned 64-bit bytes or unknown")
         if not isinstance(self.key, InstallKey) or not isinstance(self.state, InstallationState):
             raise TypeError("expected an InstallKey and InstallationState")
+        if not isinstance(self.verified_aliases, tuple) or not all(
+                isinstance(alias, str) and alias.strip() for alias in self.verified_aliases):
+            raise ValueError("Expected a tuple of verified aliases")
         if not isinstance(self.verified, bool):
             raise TypeError("verification must be explicit")
 

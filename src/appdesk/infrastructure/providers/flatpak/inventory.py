@@ -5,7 +5,7 @@ from gi.repository import GLib
 from appdesk.application.ports.discovery import InventoryScope
 from appdesk.domain.evidence import Coverage, ReadPage
 from appdesk.domain.identity import InstallKey
-from appdesk.domain.software import Installation, InstallationState
+from appdesk.domain.software import Installation, InstallationState, optional_bytes
 from .probe import FlatpakRoot
 
 
@@ -16,8 +16,13 @@ def _record(ref, scope: InventoryScope) -> Installation:
     kind, name, arch, branch = native.split("/")
     if kind not in {"app", "runtime"} or not all((name, arch, branch)):
         raise ValueError("Invalid Flatpak ref")
+    try:
+        size = ref.get_installed_size()
+    except (AttributeError, GLib.Error, OSError):
+        size = None
     # The local deployment carries origin metadata even after a remote is removed.
     return Installation(
+        installed_bytes=optional_bytes(size),
         key=InstallKey(scope.partition, native, arch),
         name=ref.get_appdata_name() or name,
         version=ref.get_appdata_version() or None,
@@ -38,17 +43,21 @@ class FlatpakReader:
         self.cancellable = cancellable
 
     def inventory(self, scope: InventoryScope, cursor: str | None) -> ReadPage[Installation]:
+        def cancelled():
+            return scope.cancelled() or (
+                self.cancellable is not None and self.cancellable.is_cancelled())
+
         args = scope.partition, scope.generation, scope.predicate
         if scope.partition != self.root.partition or scope.partition.provider != "flatpak":
             return ReadPage(*args, Coverage.INACCESSIBLE, reason="Flatpak installation mismatch.")
         if cursor is not None or scope.predicate != "all":
             return ReadPage(*args, Coverage.INCOMPLETE, reason="Expected a full Flatpak scan.")
-        if self.cancellable is not None and self.cancellable.is_cancelled():
+        if cancelled():
             return ReadPage(*args, Coverage.INCOMPLETE, reason="Flatpak scan cancelled.")
         try:
             refs = self.root.installation.list_installed_refs(self.cancellable)
         except (GLib.Error, OSError):
-            if self.cancellable is not None and self.cancellable.is_cancelled():
+            if cancelled():
                 return ReadPage(*args, Coverage.INCOMPLETE, reason="Flatpak scan cancelled.")
             return ReadPage(*args, Coverage.INACCESSIBLE,
                             reason="Cannot list deployments in this Flatpak installation.")
@@ -56,13 +65,16 @@ class FlatpakReader:
         records = []
         invalid = 0
         for ref in refs:
-            if self.cancellable is not None and self.cancellable.is_cancelled():
+            if cancelled():
                 return ReadPage(*args, Coverage.INCOMPLETE, tuple(records),
                                 reason="Flatpak scan cancelled.")
             try:
                 records.append(_record(ref, scope))
             except (GLib.Error, ValueError, TypeError):
                 invalid += 1
+        if cancelled():
+            return ReadPage(*args, Coverage.INCOMPLETE, tuple(records),
+                            reason="Flatpak scan cancelled.")
         if invalid:
             return ReadPage(*args, Coverage.INCOMPLETE, tuple(records),
                             reason=f"Could not read {invalid} Flatpak deployment(s).")

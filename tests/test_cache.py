@@ -114,3 +114,23 @@ class CacheTest(unittest.TestCase):
             self.assertEqual(db.execute(
                 "SELECT partition, generation, pending, published FROM inventory_scan"
             ).fetchall(), [("root", 7, 0, 7)])
+
+    def test_incomplete_schema_is_quarantined_and_reusable(self):
+        from appdesk.infrastructure.persistence.projections import start_scan
+        from appdesk.domain.identity import Partition
+
+        root = Partition("host", "dpkg", "system", "system")
+        for statement in ("DROP TABLE inventory_scan", "DROP TABLE retired_installation",
+                          "ALTER TABLE installation DROP COLUMN revision",
+                          "ALTER TABLE inventory_scan DROP COLUMN pending",
+                          "ALTER TABLE retired_installation RENAME COLUMN incarnation TO old"):
+            with self.subTest(statement=statement), patch.dict(
+                    os.environ, XDG_CACHE_HOME=str(self.root / statement)):
+                directory = sqlite.cache_path().parent
+                with closing(sqlite.open_cache()) as db:
+                    db.execute(statement)
+                before = set(directory.glob("corrupt-*"))
+                for expected in (1, 2):
+                    with closing(sqlite.open_cache()) as db:
+                        self.assertEqual(start_scan(db, root), expected)
+                self.assertEqual(len(set(directory.glob("corrupt-*")) - before), 1)

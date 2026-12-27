@@ -78,3 +78,55 @@ class CapabilityTest(unittest.TestCase):
             snapshot = probe_environment("host", 4, {host: probe})
         self.assertEqual(snapshot.roots, ())
         probe.assert_not_called()
+
+    def test_probe_and_factory_errors_are_sanitized(self):
+        from appdesk.application.inventory import InventoryService
+        from appdesk.application.ports.discovery import InventoryScope
+
+        marker = "/tmp/private-marker"
+        for error in (OSError(marker), ImportError(marker)):
+            for at_probe in (True, False):
+                with self.subTest(error=error, probe=at_probe):
+                    fail = Mock(side_effect=error)
+                    registry = CapabilityRegistry()
+                    registry.register(self.inventory, self.system, fail)
+                    probe = fail if at_probe else lambda: True
+                    service = InventoryService(registry, self.system, lambda g:
+                        probe_environment("test-host", g, {self.system: probe}))
+                    result = service.discover(InventoryScope(self.system, 1), lambda: False)
+                    self.assertFalse(result.complete)
+                    self.assertTrue(result.reason)
+                    self.assertNotIn(marker, result.reason)
+
+    def test_publication_outcomes_keep_failure_reasons_distinct(self):
+        from appdesk.application.inventory import InventoryService
+        from appdesk.application.ports.discovery import InventoryScope
+        from appdesk.domain.evidence import Coverage, ReadPage
+        from threading import Event
+
+        scope = InventoryScope(self.system, 1)
+        reader = Mock()
+        reader.inventory.return_value = ReadPage(self.system, 1, "all", Coverage.COMPLETE)
+        self.registry.register(self.inventory, self.system, lambda: reader)
+        cache = Mock()
+        cache.begin.return_value = 1
+        service = InventoryService(self.registry, self.system, lambda g:
+            probe_environment("test-host", g, {self.system: lambda: True}), cache=cache)
+        stop = Event()
+        cache.publish.return_value = False
+        superseded = service.discover(scope, stop.is_set)
+        self.assertIn("superseded", superseded.reason)
+        cache.publish.side_effect = OSError("private")
+        live = service.discover(scope, stop.is_set)
+        self.assertTrue(live.complete)
+        self.assertIn("Could not save", live.diagnostics[0])
+        self.assertNotIn("private", live.diagnostics[0])
+
+        def cancel(page, generation, cancelled):
+            stop.set()
+            return False
+
+        cache.publish.side_effect = cancel
+        expired = service.discover(scope, stop.is_set)
+        self.assertEqual(expired.coverage, Coverage.INCOMPLETE)
+        self.assertIn("expired", expired.reason)

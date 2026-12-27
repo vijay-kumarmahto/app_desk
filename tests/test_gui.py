@@ -270,17 +270,32 @@ class ShellTest(unittest.TestCase):
             self.wait_for_inventory(page)
         self.assertTrue(page.result.complete, page.result.reason)
         self.assertEqual(page.generation, 1)
-        model = page.table.get_model()
-        self.assertEqual(model.get_n_items(), len(expected))
+        records = self.all_inventory_rows(page)
+        self.assertEqual(len(records), len(expected))
         actual = {}
-        for row in model:
-            item = row.item
+        for item in records:
             self.assertEqual(item.key.partition, page.service.partition)
             actual[item.key.native_instance, item.key.architecture] = item.state.value
         self.assertEqual(actual, expected)
         window.stack.set_visible_child_name("explore")
         window.stack.set_visible_child_name("installed")
         self.assertEqual(page.generation, 1)
+
+    def all_inventory_rows(self, page):
+        """Check every displayed page against the original full-inventory assertions."""
+        records = []
+        seen = set()
+        while True:
+            model = page.table.get_model()
+            self.assertLessEqual(model.get_n_items(), 100)
+            for row in model:
+                self.assertNotIn(row.item.key, seen)
+                seen.add(row.item.key)
+                records.append(row.item)
+            if not page.next.get_sensitive():
+                return records
+            self.assertEqual(model.get_n_items(), 100)
+            page.next.emit("clicked")
 
     def wait_for_inventory(self, page):
         self.wait_until(lambda: page.result is not None)
@@ -397,3 +412,321 @@ class ShellTest(unittest.TestCase):
         self.assertTrue(page.result.complete)
         self.assertEqual(page.rows.get_n_items(), 1)
         self.assertIn("Cache unavailable", page.warning.get_text())
+
+    def test_refresh_focus_survives_tab_switch(self):
+        from unittest.mock import Mock
+        from appdesk.domain.identity import Partition
+        from appdesk.infrastructure.persistence.preferences import Preferences
+        from appdesk.presentation.main_window import MainWindow
+
+        service = Mock(partition=Partition("fixture", "dpkg", "system", "system"))
+        window = MainWindow(self.app, Preferences(), service)
+        self.addCleanup(window.destroy)
+        window.present()
+        window.stack.set_visible_child_name("installed")
+        refresh = window.stack.get_visible_child().refresh
+        window.search.grab_focus()
+        self.assertTrue(refresh.grab_focus())
+        from gi.repository import GLib
+        while GLib.MainContext.default().iteration(False):
+            pass
+        self.assertTrue(refresh.has_focus())
+        window.stack.set_visible_child_name("updates")
+        window.stack.set_visible_child_name("installed")
+        self.assertTrue(refresh.has_focus())
+        window.stack.set_visible_child_name("updates")
+        refresh.set_sensitive(False)
+        window.stack.set_visible_child_name("installed")
+        self.assertFalse(refresh.has_focus())
+        self.assertIsNotNone(window.tabs.get_focus_child())
+
+    def open_sources(self):
+        from appdesk.bootstrap import build_sources
+        from appdesk.infrastructure.persistence.preferences import Preferences
+        from appdesk.presentation.main_window import MainWindow
+
+        window = MainWindow(self.app, Preferences(), build_sources())
+        self.addCleanup(window.destroy)
+        window.present()
+        window.stack.set_visible_child_name("installed")
+        return window, window.stack.get_visible_child()
+
+    def test_stalled_snap_does_not_hold_other_sources_or_retry(self):
+        from pathlib import Path
+        from threading import Event
+        from unittest.mock import patch
+        from appdesk.infrastructure.providers.debian.dpkg_inventory import DpkgReader
+        from appdesk.infrastructure.providers.flatpak import probe
+        from appdesk.infrastructure.providers.snap.client import SnapdClient
+        from test_flatpak_inventory import installation, deployment
+
+        database = Path(__file__).parent / "fixtures/debian"
+        reader = DpkgReader(database.resolve())
+        deb = self.enterContext(patch("appdesk.infrastructure.providers.debian.dpkg_inventory.DpkgReader",
+                                      return_value=reader))
+        self.enterContext(patch("appdesk.infrastructure.providers.debian.probe.probe_dpkg",
+                                return_value=True))
+        binding = self.enterContext(patch.object(probe, "_binding"))
+        api = binding.return_value
+        api.Installation.new_user.return_value = installation("user", deployment())
+        named = installation("work", deployment())
+        api.get_system_installations.return_value = [installation("default", deployment()), named]
+
+        started, release = Event(), Event()
+        self.addCleanup(release.set)
+
+        def stalled():
+            started.set()
+            release.wait(6)
+            raise TimeoutError
+
+        snap = self.enterContext(patch.object(SnapdClient, "list_snaps", side_effect=stalled))
+        window, page = self.open_sources()
+        debian, snaps, flatpak = page.sources
+        self.wait_until(lambda: started.is_set() and debian.report and flatpak.report, 5000)
+        self.assertIsNone(snaps.report)
+        self.assertEqual(page.rows.get_n_items(), 8)
+        self.assertTrue(flatpak.report.complete)
+        self.assertEqual({root.root_id for root in flatpak.baseline},
+                         {"user", "system", "named-system:work"})
+        self.assertFalse(page.warning.get_visible())
+        window.settings.emit("clicked")
+        dialog = window.get_visible_dialog()
+        group = dialog.get_extra_child()
+        snap_row = group.get_row_at_index(2)
+        self.assertIn("Reading", snap_row.get_subtitle())
+        self.assertIn("named-system:work", group.get_row_at_index(3).get_subtitle())
+        release.set()
+        self.wait_until(lambda: snaps.report is not None)
+        self.assertIn("timed out", snap_row.get_subtitle())
+        self.assertTrue(page.retries[1].get_visible())
+        self.assertEqual(page.rows.get_n_items(), 8)
+        snap.side_effect = None
+        snap.return_value = [dict(name="editor_beta", revision="9", status="active")]
+        page.search("editor_beta")
+        page.retries[1].emit("clicked")
+        self.wait_until(lambda: snaps.report is not None)
+        self.assertIn("Complete", snap_row.get_subtitle())
+        self.assertEqual(page.rows.get_n_items(), 1)
+        self.assertFalse(page.warning.get_visible())
+        self.assertEqual(deb.call_count, 1)
+        self.assertEqual(binding.call_count, 1)
+        self.assertEqual(snap.call_count, 2)
+        dialog.close()
+        page.search("")
+        named.list_installed_refs.side_effect = PermissionError
+        page.retry(flatpak)
+        self.wait_until(lambda: flatpak.report is not None)
+        self.assertFalse(flatpak.report.complete)
+        self.assertEqual(page.rows.get_n_items(), 9)
+        self.assertEqual([k.partition.root_id for k in page.stale], ["named-system:work"])
+        named.list_installed_refs.side_effect = None
+        named.list_installed_refs.return_value = []
+        page.retries[2].emit("clicked")
+        self.wait_until(lambda: flatpak.report is not None)
+        self.assertTrue(flatpak.report.complete)
+        self.assertFalse(page.stale)
+        self.assertEqual(page.rows.get_n_items(), 8)
+        self.assertEqual(snap.call_count, 2)
+
+    @unittest.skipUnless(os.getenv("APPDESK_NATIVE_TESTS") == "1", "requires native providers")
+    def test_native_combined_inventory(self):
+        import subprocess
+        from appdesk.infrastructure.providers.snap.client import SnapdClient
+        from appdesk.infrastructure.providers.flatpak.probe import probe_flatpak
+
+        window, page = self.open_sources()
+        self.wait_until(lambda: all(state.report for state in page.sources))
+        debian, snaps, flatpak = page.sources
+        for state in (debian, snaps):
+            self.assertTrue(state.report.complete, state.report.reason)
+            self.assertFalse(state.report.diagnostics)
+        rows = self.all_inventory_rows(page)
+        raw = subprocess.check_output(["/usr/bin/dpkg-query", "-W",
+            r"-f=${Package}\t${Architecture}\t${Status}\n"], text=True, timeout=8)
+        expected = {(name, arch) for name, arch, status in
+                    (line.split("\t") for line in raw.splitlines())
+                    if status.split()[-1] != "not-installed"}
+        self.assertEqual({(r.key.native_instance, r.key.architecture) for r in rows
+                          if r.key.partition.provider == "dpkg"}, expected)
+        self.assertEqual({(r.key.native_instance, r.revision) for r in rows
+                          if r.key.partition.provider == "snapd"},
+                         {(row["name"], str(row["revision"])) for row in SnapdClient().list_snaps()})
+        probe = probe_flatpak("host")
+        self.assertEqual(set(flatpak.baseline), {root.partition for root in probe.roots})
+        if not probe.roots:
+            self.assertFalse(flatpak.report.complete)
+            self.assertTrue(page.retries[2].get_visible())
+        for root in probe.roots:
+            self.assertEqual({r.key.native_instance for r in rows if r.key.partition == root.partition},
+                             {ref.format_ref() for ref in root.installation.list_installed_refs(None)})
+
+    def test_host_sources_stay_unavailable_in_confinement(self):
+        from unittest.mock import patch
+        from appdesk.infrastructure.providers.snap.client import SnapdClient
+        from appdesk.infrastructure.providers.flatpak import probe
+        with patch.dict(os.environ, FLATPAK_ID="fixture.appdesk"), \
+                patch.object(SnapdClient, "list_snaps") as snap, \
+                patch.object(probe, "_binding") as flatpak, \
+                patch("appdesk.infrastructure.providers.debian.probe.probe_dpkg") as deb:
+            window, page = self.open_sources()
+            self.wait_until(lambda: all(state.report for state in page.sources))
+            for probe_call in (snap, flatpak, deb):
+                probe_call.assert_not_called()
+            self.assertEqual(page.status.get_title(), "Inventory inaccessible")
+            self.assertTrue(all(b.get_visible() for b in page.retries))
+            self.assertEqual(page.rows.get_n_items(), 0)
+
+    def test_combined_filters_survive_refresh_retry_and_tab_switch(self):
+        from dataclasses import replace
+        from unittest.mock import Mock
+        from appdesk.domain.evidence import Coverage, ReadPage
+        from appdesk.infrastructure.persistence.preferences import Preferences
+        from appdesk.presentation.main_window import MainWindow
+        from test_inventory_filters import item
+
+        rows = (item("apt", kind="System package"), item("java-lib"), item("java-app", kind="Application"),
+                item("libexample"))
+        service = Mock(partition=rows[0].key.partition)
+
+        def discover(scope, cancelled, preview):
+            if scope.generation == 2:
+                return ReadPage(scope.partition, 2, "all", Coverage.INACCESSIBLE, reason="Denied")
+            return ReadPage(scope.partition, scope.generation, "all", Coverage.COMPLETE,
+                            tuple(replace(row, generation=scope.generation) for row in rows))
+
+        service.discover.side_effect = discover
+        window = MainWindow(self.app, Preferences(), service)
+        self.addCleanup(window.destroy)
+        window.present()
+        window.stack.set_visible_child_name("installed")
+        page = window.stack.get_visible_child()
+        self.wait_for_inventory(page)
+        filters = page.filters
+
+        def names():
+            return [row.item.name for row in page.rows]
+
+        window.search.set_text("Java")
+        window.search.emit("activate")
+        filters.sources.choices["apt"].set_active(True)
+        filters.scopes.choices["system"].set_active(True)
+        self.assertEqual(names(), ["java-app", "java-lib"])
+        filters.types.choices["library"].set_active(True)
+        filters.sources.choices["deb"].set_active(True)
+        self.assertEqual(names(), ["java-lib"])
+        filters.scopes.choices["system"].set_active(False)
+        self.assertTrue(filters.scopes.all.get_active())
+        filters.scopes.choices["user"].set_active(True)
+        self.assertEqual(names(), [])
+        self.assertEqual(page.status.get_title(), "No matches")
+        filters.scopes.all.set_active(True)
+        self.assertEqual(names(), ["java-lib"])
+        filters.types.choices["application"].set_active(True)
+        self.assertEqual(names(), ["java-app", "java-lib"])
+        filters.types.choices["application"].set_active(False)
+        window.stack.set_visible_child_name("updates")
+        window.stack.set_visible_child_name("installed")
+        self.assertEqual(names(), ["java-lib"])
+        self.assertEqual(service.discover.call_count, 1)
+        page.refresh.emit("clicked")
+        self.wait_for_inventory(page)
+        self.assertEqual(names(), ["java-lib"])
+        self.assertIn("Stale", page._status_text(page.rows.get_item(0).item))
+        page.retries[0].emit("clicked")
+        self.wait_for_inventory(page)
+        self.assertFalse(page.stale)
+        self.assertEqual(names(), ["java-lib"])
+        filters.sources.all.set_active(True)
+        self.assertEqual(filters.types.selected, {"library"})
+        self.assertEqual(window.search.get_text(), "Java")
+        self.assertEqual(service.discover.call_count, 3)
+
+    @unittest.skipUnless(os.getenv("APPDESK_NATIVE_TESTS") == "1", "requires native providers")
+    def test_native_filters_by_source_and_scope(self):
+        window, page = self.open_sources()
+        self.wait_until(lambda: all(state.report for state in page.sources))
+        original = self.all_inventory_rows(page)
+        filters = page.filters
+
+        def keys():
+            return [row.key for row in self.all_inventory_rows(page)]
+
+        filters.sources.choices["flatpak"].set_active(True)
+        filters.scopes.choices["user"].set_active(True)
+        self.assertEqual(keys(), [r.key for r in original if r.key.partition.provider == "flatpak"
+                                  and r.scope == "user"])
+        filters.scopes.all.set_active(True)
+        filters.sources.all.set_active(True)
+        filters.sources.choices["snap"].set_active(True)
+        self.assertEqual(keys(), [r.key for r in original if r.key.partition.provider == "snapd"])
+        filters.sources.all.set_active(True)
+        filters.scopes.choices["system"].set_active(True)
+        filters.sources.choices["apt"].set_active(True)
+        window.search.set_text("Java")
+        window.search.emit("activate")
+        debian = [r for r in original if r.key.partition.provider == "dpkg"]
+        expected = [r.key for r in debian if "java" in r.name.casefold()]
+        has_apt = any(r.key.native_instance == "apt" and r.state.value == "installed" for r in debian)
+        self.assertEqual(keys(), expected if has_apt else [])
+        filters.sources.choices["deb"].set_active(True)
+        self.assertEqual(keys(), expected)
+        self.assertEqual(len(keys()), len(set(keys())))
+
+    def test_paging_sort_and_clear_preserve_search(self):
+        from dataclasses import replace
+        from unittest.mock import Mock
+        from appdesk.domain.evidence import Coverage, ReadPage
+        from appdesk.infrastructure.persistence.preferences import Preferences
+        from appdesk.presentation.installed.page import _storage_text
+        from appdesk.presentation.main_window import MainWindow
+        from test_inventory_filters import item
+
+        rows = tuple(replace(item(f"java-{n:03}"), installed_bytes=n) for n in range(201))
+        rows += (item("java-unknown"), item("another"))
+        root = rows[0].key.partition
+        service = Mock(partition=root)
+        service.discover.return_value = ReadPage(root, 1, "all", Coverage.COMPLETE, rows)
+        window = MainWindow(self.app, Preferences(), service)
+        self.addCleanup(window.destroy)
+        window.present()
+        window.stack.set_visible_child_name("installed")
+        page = window.stack.get_visible_child()
+        self.wait_for_inventory(page)
+        window.search.set_text("Java")
+        window.search.emit("activate")
+        self.assertEqual(page.range_label.get_text(), "1–100 of 202")
+        self.assertFalse(page.previous.get_sensitive())
+        page.next.emit("clicked")
+        self.assertEqual(page.rows.get_item(0).item.name, "java-100")
+        page.next.emit("clicked")
+        self.assertEqual(page.range_label.get_text(), "201–202 of 202")
+        self.assertFalse(page.next.get_sensitive())
+        page.previous.emit("clicked")
+        self.assertEqual(page.range_label.get_text(), "101–200 of 202")
+        window.stack.set_visible_child_name("updates")
+        window.stack.set_visible_child_name("installed")
+        self.assertEqual(page.range_label.get_text(), "101–200 of 202")
+        filters = page.filters
+        filters.sort.set_selected(2)
+        self.assertFalse(page.previous.get_sensitive())
+        self.assertEqual(page.rows.get_item(0).item.installed_bytes, 200)
+        ordered = self.all_inventory_rows(page)
+        self.assertEqual([r.installed_bytes for r in ordered], list(range(200, -1, -1)) + [None])
+        self.assertEqual(_storage_text(ordered[-1]), "Unknown")
+        self.assertNotEqual(_storage_text(ordered[-2]), "Unknown")
+        filters.sources.choices["deb"].set_active(True)
+        self.assertFalse(page.previous.get_sensitive())
+        filters.types.choices["library"].set_active(True)
+        filters.scopes.choices["user"].set_active(True)
+        self.assertEqual(page.status.get_title(), "No matches")
+        self.assertFalse(page.pager.get_visible())
+        filters.clear.emit("clicked")
+        self.assertEqual(window.search.get_text(), "Java")
+        self.assertEqual(filters.sort.get_selected(), 0)
+        for facet in (filters.sources, filters.types, filters.scopes):
+            self.assertTrue(facet.all.get_active())
+            self.assertFalse(facet.selected)
+        self.assertEqual(page.rows.get_item(0).item.name, "java-000")
+        self.assertEqual(page.range_label.get_text(), "1–100 of 202")
+        self.assertEqual(service.discover.call_count, 1)

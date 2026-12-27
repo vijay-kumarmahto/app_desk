@@ -1,4 +1,6 @@
 Package: libexample
+Section: libs
+Installed-Size: 1024
 Status: install ok installed
 Architecture: amd64
 Multi-Arch: same
@@ -7,6 +9,8 @@ Maintainer: Test <test@example.org>
 Description: Native library
 
 Package: libexample
+Section: libs
+Installed-Size: 1024
 Status: hold ok installed
 Architecture: i386
 Multi-Arch: same
@@ -15,6 +19,8 @@ Maintainer: Test <test@example.org>
 Description: Parallel library
 
 Package: old-editor
+Section: misc
+Installed-Size: 25
 Status: deinstall ok config-files
 Architecture: all
 Version: 1.2
@@ -22,6 +28,8 @@ Maintainer: Test <test@example.org>
 Description: Configuration remains
 
 Package: interrupted
+Section: misc
+Installed-Size: 25
 Status: install ok half-configured
 Architecture: amd64
 Version: 4.5
@@ -29,6 +37,8 @@ Maintainer: Test <test@example.org>
 Description: Interrupted configuration
 
 Package: damaged
+Section: misc
+Installed-Size: 25
 Status: install reinstreq installed
 Architecture: amd64
 Version: 2.1

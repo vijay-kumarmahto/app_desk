@@ -115,3 +115,22 @@ class FlatpakInventoryTest(unittest.TestCase):
         page = FlatpakReader(root, token).inventory(InventoryScope(root.partition, 1), None)
         self.assertEqual(page.coverage, Coverage.INCOMPLETE)
         self.user.list_installed_refs.assert_not_called()
+
+    def test_cancel_during_empty_listing_or_final_conversion(self):
+        from gi.repository import Gio
+
+        root = probe.probe_flatpak("fixture").roots[0]
+        for empty in (True, False):
+            with self.subTest(empty=empty):
+                token = Gio.Cancellable()
+                ref = deployment()
+                ref.get_origin.side_effect = token.cancel
+                def listing(cancellable):
+                    if empty:
+                        cancellable.cancel()
+                        return []
+                    return [ref]
+                self.user.list_installed_refs.side_effect = listing
+                page = FlatpakReader(root, token).inventory(InventoryScope(root.partition, 1), None)
+                self.assertEqual(page.coverage, Coverage.INCOMPLETE)
+                self.assertIn("cancelled", page.reason)

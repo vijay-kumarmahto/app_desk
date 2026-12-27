@@ -86,3 +86,46 @@ class DpkgInventoryTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             page = DpkgReader(Path(directory)).inventory(self.scope, None)
             self.assertEqual(page.coverage, Coverage.INACCESSIBLE)
+
+    @unittest.skipUnless(DPKG_QUERY.is_file(), "requires native dpkg-query")
+    def test_exact_byte_limit_and_cancellation(self):
+        from dataclasses import replace
+        from appdesk.domain.evidence import Coverage
+        from appdesk.infrastructure.providers.debian.dpkg_inventory import DpkgReader
+
+        size = (FIXTURE / "query.tsv").stat().st_size
+        for limit in (size - 1, size, size + 1):
+            with self.subTest(limit=limit):
+                page = DpkgReader(FIXTURE.resolve(), max_bytes=limit).inventory(self.scope, None)
+                self.assertEqual(page.complete, limit >= size)
+        scope = replace(self.scope, cancelled=lambda: True)
+        page = DpkgReader(FIXTURE.resolve()).inventory(scope, None)
+        self.assertEqual(page.coverage, Coverage.INCOMPLETE)
+        self.assertIn("cancelled", page.reason)
+
+    def test_cancel_during_last_record(self):
+        from dataclasses import replace
+        from threading import Event
+        from appdesk.domain.evidence import Coverage
+        from appdesk.infrastructure.providers.debian import dpkg_inventory
+
+        stop = Event()
+        scope = replace(self.scope, cancelled=stop.is_set)
+        reader = dpkg_inventory.DpkgReader(FIXTURE)
+
+        def decode(line, scope):
+            stop.set()
+            return parse_record(line, scope)
+
+        with patch.object(reader, "_query", return_value="ab\tamd64\tinstall ok installed\t1\n"), \
+                patch.object(dpkg_inventory, "parse_record", decode):
+            page = reader.inventory(scope, None)
+        self.assertEqual(page.coverage, Coverage.INCOMPLETE)
+
+    def test_section_evidence_drives_type(self):
+        for section, expected in (("libs", "Library"), ("universe/libdevel", "Library"),
+                                  ("devel", "Development tool"), ("", "System package"),
+                                  ("misc", "System package")):
+            with self.subTest(section=section):
+                row = parse_record(f"libname\tall\tinstall ok installed\t1\t{section}", self.scope)
+                self.assertEqual(row.software_type, expected)

@@ -10,19 +10,22 @@ import re
 from appdesk.application.ports.discovery import InventoryScope
 from appdesk.domain.evidence import Coverage, ReadPage
 from appdesk.domain.identity import InstallKey
-from appdesk.domain.software import Installation, InstallationState
+from appdesk.domain.software import Installation, InstallationState, optional_bytes
 from .probe import DPKG_DATABASE, DPKG_QUERY
 
 
 # Package is unqualified, unlike binary:Package. Architecture is part of the key.
-QUERY_FORMAT = r"${Package}\t${Architecture}\t${Status}\t${Version}\n"
+QUERY_FORMAT = r"${Package}\t${Architecture}\t${Status}\t${Version}\t${Section}\t${Installed-Size}\n"
 
 
 def parse_record(line: str, scope: InventoryScope) -> Installation | None:
     """Skip absent selections. Reject invalid output rather than report false absence."""
     if scope.partition.provider != "dpkg" or scope.partition.root_id != "system":
         raise ValueError("Expected a system dpkg partition")
-    name, architecture, status, version = line.removesuffix("\n").split("\t")
+    fields = line.removesuffix("\n").split("\t")
+    size = fields.pop() if len(fields) == 6 else ""
+    section = fields.pop().rsplit("/", 1)[-1] if len(fields) == 5 else ""
+    name, architecture, status, version = fields
     selection, error, state = status.split()
     if selection not in {"unknown", "install", "hold", "deinstall", "purge"}:
         raise ValueError("Unknown dpkg selection")
@@ -46,10 +49,18 @@ def parse_record(line: str, scope: InventoryScope) -> Installation | None:
     if not version and kind is not InstallationState.RESIDUAL:
         raise ValueError("Missing package version")
 
+    software_type = {
+        "libs": "Library", "libdevel": "Library", "devel": "Development tool",
+    }.get(section, "System package")
+    # Installed-Size is an estimate in KiB for the installed payload.
+    installed_bytes = None
+    if kind is InstallationState.INSTALLED and re.fullmatch(r"[0-9]{1,17}", size):
+        installed_bytes = optional_bytes(int(size) * 1024)
     return Installation(
+        installed_bytes=installed_bytes,
         key=InstallKey(scope.partition, name, architecture),
         name=name, version=version or None, revision=version or None, origin=None,
-        input_format="deb", software_type="System package", scope="system",
+        input_format="deb", software_type=software_type, scope="system",
         state=kind, verified=True, generation=scope.generation,
     )
 
@@ -62,7 +73,7 @@ class DpkgReader:
         self.timeout = timeout
         self.max_bytes = max_bytes
 
-    def _query(self, deadline):
+    def _query(self, deadline, cancelled):
         command = [DPKG_QUERY, f"--admindir={self.database}", "-W", "-f=" + QUERY_FORMAT]
         data = bytearray()
         with subprocess.Popen(command, env={"LC_ALL": "C"}, stdin=subprocess.DEVNULL,
@@ -72,8 +83,12 @@ class DpkgReader:
                     selector.register(proc.stdout, EVENT_READ)
                     while True:
                         remaining = deadline - monotonic()
-                        if remaining <= 0 or not selector.select(remaining):
+                        if cancelled():
+                            return None
+                        if remaining <= 0:
                             raise TimeoutError
+                        if not selector.select(min(remaining, 0.1)):
+                            continue
                         chunk = os.read(proc.stdout.fileno(), 65536)
                         if not chunk:
                             break
@@ -94,11 +109,15 @@ class DpkgReader:
 
         if cursor is not None or scope.predicate != "all":
             return failed("Only a full dpkg read is supported.")
+        if scope.cancelled():
+            return failed("The dpkg scan was cancelled.")
         deadline = monotonic() + self.timeout
         status = self.database / "status"
         try:
             before = status.stat()
-            output = self._query(deadline)
+            output = self._query(deadline, scope.cancelled)
+            if output is None or scope.cancelled():
+                return failed("The dpkg scan was cancelled.")
             after = status.stat()
             if (before.st_ino, before.st_mtime_ns) != (after.st_ino, after.st_mtime_ns):
                 return failed("The dpkg database changed during the scan. Refresh to retry.")
@@ -106,6 +125,8 @@ class DpkgReader:
                 return failed("Truncated dpkg output.")
             records = []
             for line in output.splitlines():
+                if scope.cancelled():
+                    return failed("The dpkg scan was cancelled.")
                 if monotonic() >= deadline:
                     raise TimeoutError
                 item = parse_record(line, scope)
@@ -119,5 +140,7 @@ class DpkgReader:
             return failed("The dpkg database or reader is inaccessible.", Coverage.INACCESSIBLE)
         except (OSError, RuntimeError, ValueError):
             return failed("Could not read a complete dpkg inventory.")
+        if scope.cancelled():
+            return failed("The dpkg scan was cancelled.")
         return ReadPage(scope.partition, scope.generation, scope.predicate, Coverage.COMPLETE,
                         records=tuple(records))

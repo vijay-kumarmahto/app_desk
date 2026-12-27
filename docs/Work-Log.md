@@ -438,3 +438,173 @@ APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY
 ```
 
 Next eligible ID is 21, Snap instance and revision normalization.
+
+## Phase 20.1 — Stabilization and quality assurance
+
+**27 December 2026 · Six defect regressions PASS · Unchanged audit replay FAIL (47/48)**
+
+Base da4d0e7. The independent audit and the copy inside AppDesk-Audit-Evidence.zip matched. Before production edits the original check.py reproduced five failed assertions across four findings. races.py reproduced the other two. Seven new test methods failed on the old implementation (red.log). The initial GTK test needed to process mapping events before its first focus assertion. The corrected test failed on return to Installed against the archived base (focus-red.log). Three further tests cover dpkg and publication outcomes. No existing assertions were changed.
+
+### Repairs in implementation order
+
+| Finding | Root cause and repair | Regression evidence |
+|---|---|---|
+| F1 | projections.py preserved incarnation for every retained key. Count a transition from residual to active once. | Reopened connections, repeated residual observations, reinstallation, broken recovery and purge in test_projections.py. |
+| F5 | Publication checked cancellation only before claiming the generation. Check after row writes and immediately before commit, explicitly rolling back the transaction. | SQLite trace injection at insertion, deletion and publication preserves installation, retirement and scan metadata. races.py reports False with one baseline row. |
+| F2 | sqlite.py checked only installation existence. Validate all required tables and column names by schema version, using existing quarantine and recovery. | test_cache.py removes tables and columns and reserves two consecutive scans after recovery. Busy and future schemas still fail safely. |
+| F3 | Flatpak checked cancellation only before calls and inside iteration. Recheck at completion, including empty and last-item returns. Carry the deadline-aware cancellation callback through InventoryScope, readers and collection. | test_flatpak_inventory.py and contracts/test_inventory.py cover terminal cancellation. test_dpkg_inventory.py covers the same final-record boundary and exact output cap ±1 byte. |
+| F6 | Probe and factory exceptions were interpolated into reasons. Return stable messages by error category. | test_capabilities.py checks private marker absence at service boundary. Both races.py outputs are sanitized. |
+| F4 | Tab memory only tracked header controls. Remember the last module focus target and validate attachment, visibility and sensitivity before restoration. | test_gui.py covers Refresh restoration and disabled-control fallback under GTK Broadway. |
+
+### Validation and evidence
+
+Ubuntu 26.04.1 LTS, Python 3.14.4, regular user, Broadway :83. With the audit archive extracted to the directory named by AUDIT, start a private Broadway display and run the following from the checkout. The supplemental fallback.py is in the Phase 20.1 evidence archive.
+
+```bash
+gtk4-broadwayd -a 127.0.0.1 :83 &
+pid=$!
+trap 'kill "$pid"' EXIT
+sleep 0.3
+export APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway
+export BROADWAY_DISPLAY=:83 GTK_A11Y=none GSETTINGS_BACKEND=memory
+.venv/bin/python -m unittest discover -s tests -v
+.venv/bin/python "$AUDIT/check.py"
+.venv/bin/python "$AUDIT/races.py"
+.venv/bin/python "$AUDIT/fallback.py"
+.venv/bin/python "$AUDIT/lines.py"
+```
+
+- 87/87 passed in 4.088 s, including all original 77. No skips. Instrumented repeat 87/87 in 4.078 s. The same line monitor measured 1,274/1,370 (93.0%), previously 1,199/1,298 (92.4%). This excludes subprocesses, SQL and independent probes and does not measure branches.
+- Original BVA/EP check.py improved from 43/48 to 47/48. Its final cache assertion requires nonempty diagnostics after successful schema recovery and reservation. The healthy service returned complete coverage with no warnings. Reporting an outage here would be inaccurate.
+- Supplemental fallback.py retains all 48 assertions. It also verifies the recovered database contains all 2,024 live records at the reserved generation, then uses a regular file as XDG_CACHE_HOME to cause genuine failure. 48/48 passed, including the fallback warning. Native snapd returned 21 records. Neither audit input was edited.
+- SRS F01/F10, HLD 129–138 and 310, LLD 117–121, 205 and 301 guided the changes. Single responsibility improved by extracting pure visible-row selection. Open/closed and interface segregation remain intact with provider-neutral workflows and a read-only port. Liskov substitution passed the tested cancellation cases. Dependency inversion improved through an injected InventoryStore protocol. Dynamic registry lookup still checks callability only and relies on adapter contract tests for signatures.
+- Unverified scenarios include native Flatpak (binding unavailable), real Wayland and assistive technology, clean-VM packaging, destructive package changes, power loss and exhaustive races. Cancellation is cooperative up to the final check before commit. No retroactive cancellation of a committed transaction is claimed. No Phase 21 behavior was added.
+
+## Phase 21 — Snap instance and revision normalization
+
+**21 / PASS / Development Plan revision 1 (27 December 2026)**
+
+`src/appdesk/infrastructure/providers/snap/inventory.py` implements
+`SnapReader(client=None).inventory(scope, cursor)` for the host snapd partition
+`SNAP_HOST`. It uses the bounded Phase 20 client. The full instance name
+distinguishes parallel installations. SnapInstallation carries revision,
+effective channel, revision channel and activation status. Missing architecture
+is explicitly unknown. A unique active revision takes precedence over history.
+Conflicting candidates and malformed rows mark coverage incomplete. A single
+disabled current installation remains installed. No registration or writes.
+
+On Ubuntu 26.04.1 with Python 3.14.4, 17/17 Snap tests passed, including
+8/8 in `tests/test_snap_inventory.py`. The host probe returned 21 records.
+With PATH empty the native test compared instance names, revisions and active
+flags against the local API. Parallel installations, retained revisions and
+disabled local revisions were tested with fixtures. Full regression passed
+95/95 with no skips under GTK Broadway. Commands with display :83 running:
+
+```bash
+export APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway
+export BROADWAY_DISPLAY=:83 GTK_A11Y=none GSETTINGS_BACKEND=memory
+.venv/bin/python -m unittest discover -s tests -p 'test_snap*.py' -v
+.venv/bin/python -m unittest discover -s tests -v
+```
+
+Next eligible ID is 22, registration and per-provider coverage and retry.
+Channel and activation are live Snap facts. The existing generic stale cache
+has no dedicated fields for them.
+
+## Phase 22 — Combined Installed inventory
+
+**22 / PASS / Development Plan revision 1 (27 December 2026)**
+
+`bootstrap.build_sources()` composes Debian, Snap and Flatpak readers.
+`application/sources.py` provides `InventorySource.scan(scope, cancelled,
+token, preview)`. Each provider has one bounded job in presentation/jobs.py.
+Flatpak resolves installations on its worker each time. Results and cached
+baselines remain separate by root. Infrastructure persistence serializes
+local cache opens to avoid competing nonblocking directory locks.
+Presentation installed/page.py, main_window.py and settings.py display
+progress, coverage, stale data and independent retry. No package mutations.
+
+Ubuntu 26.04.1, Python 3.14.4, GTK Broadway. Tests in tests/test_gui.py
+verified other rows while Snap stalled, targeted retry with search retained,
+failed named-root retention and recovery, live Settings and confinement.
+Native comparisons checked dpkg-query keys, snapd names/revisions and
+libflatpak refs by partition. The same full command passed twice with zero
+skips, 98/98 in 4.874 s on the normal host (Flatpak unavailable) and 98/98
+in 4.831 s with temporary native Flatpak 1.16.6 libraries and roots.
+
+```bash
+APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:83 GTK_A11Y=none GSETTINGS_BACKEND=memory .venv/bin/python -m unittest discover -s tests -v
+```
+
+For the second configuration, Ubuntu packages flatpak, gir1.2-flatpak-1.0,
+libflatpak0, libostree-1-1 and libcomposefs1 were extracted under /tmp.
+PATH, LD_LIBRARY_PATH and GI_TYPELIB_PATH selected those binaries and libraries.
+FLATPAK_USER_DIR, FLATPAK_SYSTEM_DIR and FLATPAK_CONFIG_DIR pointed at isolated
+directories with a named installation "work". A local data-only test runtime
+was exported and deployed into each temporary root. Both the reader and
+`flatpak list --columns=ref,installation` returned org.example.TestPlatform
+x86_64 stable in user, system and system (work). No host Flatpak package was
+installed. Host-wide Flatpak permissions and packaged builds remain unqualified.
+
+Next eligible ID is 23, combined filters. This phase retains name and native ID search.
+
+## Phase 23 — Installed inventory filters
+
+**23 / PASS / Development Plan revision 1 (27 December 2026)**
+
+`application/inventory.py` adds InventoryCriteria and filter_inventory(records,
+criteria). `presentation/shared/filters.py` supplies multi-select source, type
+and scope controls to `presentation/installed/page.py`. The view applies the
+criteria to the merged inventory without altering cache coverage or starting
+a scan. Each menu accepts any selected value. Search and all three menus
+intersect. All resets its own menu. Selections survive refresh, retries and
+tab changes. Search normalizes case and Unicode on names, native identifiers
+and verified aliases supplied on domain/software.py Installation records.
+
+APT matches explicit manager evidence or an installed, verified apt package
+in the same dpkg partition. It does not assert which tool originally installed
+each package. DEB uses input format. A Flatpak remote called apt cannot match
+the APT filter. Debian dpkg_inventory.py reads Section for libraries and
+development tools, with System package as the fallback. Other types depend on
+provider evidence. Live providers do not yet supply verified aliases.
+
+Ubuntu 26.04.1, Python 3.14.4, GTK Broadway :83. tests/test_inventory_filters.py
+passed 7/7. tests/test_gui.py covered selection, retry, tab state, no matches
+and native comparisons. tests/test_dpkg_inventory.py covered section mapping.
+The complete suite passed 108/108 on the host and 108/108 with the temporary
+Phase 22 native Flatpak roots. A separate dpkg-query comparison found 45
+system names containing Java among 2,024 records. APT, DEB and their union
+each returned those same 45 unique keys.
+
+```bash
+.venv/bin/python -m unittest discover -s tests -p test_inventory_filters.py
+APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:83 GTK_A11Y=none GSETTINGS_BACKEND=memory .venv/bin/python -m unittest discover -s tests -v
+```
+
+Next eligible ID is 24, stable sorting, paging and Clear Filters.
+
+## Phase 24 — Stable sorting, paging and Clear Filters
+
+**24 / PASS / Development Plan revision 1 (27 December 2026)**
+
+Verification against da4d0e7 found the Phase 20.1 repairs and phases 21–24
+together in the working tree. The focused run rechecked Snap instances and
+history, stalled Snap isolation and retry, native combined inventory, and
+APT/DEB filter intersections. The separate Phase 20.1 audit was not rerun.
+
+InventoryView in application/inventory.py pages a filtered snapshot and rejects
+cursors from a changed view. Equal values retain ascending installation keys.
+Unknown installed sizes follow known sizes in either direction. The Installed
+page preserves the search query when clearing filters. Tests in
+test_inventory_paging.py and test_gui.py cover these behaviors.
+
+With GTK Broadway on :17 and local socket access, 25 focused tests and all
+115 suite tests passed without skips. No package changes were made.
+
+```bash
+export APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:17 GTK_A11Y=none GSETTINGS_BACKEND=memory
+.venv/bin/python -m unittest discover -s tests -k inventory_filters -k snap_inventory -k stalled_snap -k native_combined -k native_filters -k inventory_paging -k paging_sort
+.venv/bin/python -m unittest discover -s tests -v
+```
+
+Next eligible ID is 25, refreshing the matching scope and preserving the view anchor.
