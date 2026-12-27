@@ -635,3 +635,36 @@ export APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_
 ```
 
 Next eligible ID is 26, read-only installation details.
+
+## Phase 26 — Read-only installation details
+
+**26 / PASS / Development Plan revision 1 (27 December 2026)**
+
+Activating an Installed row opens presentation/installed/details.py. Identity
+and payload appear immediately. application/details.py exposes
+DetailsService.load(item, request_id, cancelled) with a captured installation
+so the key, observed version and generation travel together. ReadJobs cancels
+obsolete reads. DetailsModel.matches checks key, generation and request ID.
+A missing installation or failed lookup offers Refresh inventory.
+
+domain/software.py holds optional Metadata. providers/debian/details.py uses
+the bounded dpkg reader with the exact architecture, validates the observed
+version and shows declared dependencies, pre-dependencies and positive
+Essential or Protected flags. Snap and Flatpak use local inventory metadata.
+Dependency satisfaction, broader protection, unobserved locations and
+permissions remain unknown. Package changes remain disabled.
+
+GTK Broadway :84 and native tests passed 18/18 focused and 125/125 overall.
+tests/test_details.py and tests/test_gui.py cover parallel copies, a delayed
+response, unavailable evidence, disappearance and tab dismissal. Provider
+tests include Snap and Flatpak fixtures. Flatpak introspection was unavailable
+on this host. Direct read_details checks succeeded on dpkg, apt, base-files
+and tzdata, including architecture all.
+
+```bash
+export APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:84 GTK_A11Y=none GSETTINGS_BACKEND=memory
+.venv/bin/python -m unittest discover -s tests -v -k details -k architecture -k dpkg_inventory
+.venv/bin/python -m unittest discover -s tests -v
+```
+
+Next eligible ID is 27, Flatpak declared and effective permission evidence.

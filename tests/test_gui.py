@@ -778,3 +778,91 @@ class ShellTest(unittest.TestCase):
         page.search("")
         self.assertIn(renamed, [r.item for r in page.rows])
         self.assertIn(other, self.all_inventory_rows(page))
+
+    def test_details_late_copy_and_disappearance(self):
+        from dataclasses import replace
+        from threading import Event
+        from unittest.mock import Mock
+        from appdesk.application.details import DetailsService
+        from appdesk.domain.software import Metadata
+        from appdesk.domain.evidence import Coverage, ReadPage
+        from appdesk.infrastructure.persistence.preferences import Preferences
+        from appdesk.presentation.main_window import MainWindow
+        from test_inventory_filters import item
+
+        first = replace(item("example"), installed_bytes=100)
+        second = replace(first, key=replace(first.key, architecture="i386"), installed_bytes=None)
+        started, release, cancelled = Event(), Event(), Event()
+        self.addCleanup(release.set)
+
+        def reader(copy, stopped):
+            if copy == first:
+                started.set()
+                release.wait(5)
+                if stopped():
+                    cancelled.set()
+                return Metadata(description="Obsolete", protection="Protected")
+            return Metadata(description="Second copy", dependencies="libexample (>= 1)")
+
+        root = first.key.partition
+        service = Mock(partition=root)
+        service.discover.side_effect = [
+            ReadPage(root, 1, "all", Coverage.COMPLETE, (first, second)),
+            ReadPage(root, 2, "all", Coverage.COMPLETE, (first,)),
+        ]
+        window = MainWindow(self.app, Preferences(), service, DetailsService({"dpkg": reader}))
+        self.addCleanup(window.destroy)
+        window.present()
+        window.stack.set_visible_child_name("installed")
+        page = window.stack.get_visible_child()
+        self.wait_for_inventory(page)
+        drawer = page.drawer
+        fields = drawer.fields
+        page.table.emit("activate", 0)
+        self.assertTrue(drawer.split.get_show_sidebar())
+        self.assertEqual(fields["Architecture"].get_subtitle(), "amd64")
+        self.wait_until(started.is_set)
+        page.table.emit("activate", 1)
+        self.assertEqual(fields["Architecture"].get_subtitle(), "i386")
+        self.wait_until(lambda: fields["Description"].get_subtitle() == "Second copy")
+        release.set()
+        self.wait_until(lambda: cancelled.is_set() and page.jobs._running == 0)
+        self.assertEqual(fields["Description"].get_subtitle(), "Second copy")
+        self.assertEqual(fields["Dependencies"].get_subtitle(), "libexample (>= 1)")
+        for name in ("Installed payload", "Publisher", "Permissions", "System protection"):
+            self.assertEqual(fields[name].get_subtitle(), "Unknown")
+        page.refresh.emit("clicked")
+        self.wait_for_inventory(page)
+        self.assertIn("no longer", drawer.notice.get_text())
+        self.assertTrue(drawer.retry.get_visible())
+        self.assertEqual(fields["Dependencies"].get_subtitle(), "Unknown")
+        drawer.close_button.emit("clicked")
+        self.assertFalse(drawer.split.get_show_sidebar())
+        self.assertIsNone(drawer.item)
+
+    def test_details_failure_keeps_identity_and_closes_on_tab_change(self):
+        from unittest.mock import Mock
+        from appdesk.application.details import DetailsService
+        from appdesk.domain.evidence import Coverage, ReadPage
+        from appdesk.infrastructure.persistence.preferences import Preferences
+        from appdesk.presentation.main_window import MainWindow
+        from test_inventory_filters import item
+
+        row = item("editor")
+        service = Mock(partition=row.key.partition)
+        service.discover.return_value = ReadPage(service.partition, 1, "all", Coverage.COMPLETE, (row,))
+        details = DetailsService({"dpkg": Mock(side_effect=OSError("private failure"))})
+        window = MainWindow(self.app, Preferences(), service, details)
+        self.addCleanup(window.destroy)
+        window.present()
+        window.stack.set_visible_child_name("installed")
+        page = window.stack.get_visible_child()
+        self.wait_for_inventory(page)
+        page.table.emit("activate", 0)
+        drawer = page.drawer
+        self.wait_until(drawer.retry.get_visible)
+        self.assertEqual(drawer.fields["Native ID"].get_subtitle(), "editor")
+        self.assertEqual(drawer.fields["System protection"].get_subtitle(), "Unknown")
+        self.assertNotIn("private failure", drawer.notice.get_text())
+        window.stack.set_visible_child_name("updates")
+        self.wait_until(lambda: drawer.item is None)

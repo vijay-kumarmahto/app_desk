@@ -14,6 +14,7 @@ from appdesk.application.ports.discovery import InventoryScope
 from appdesk.domain.evidence import Coverage, ReadPage
 from appdesk.domain.identity import Partition
 from ..jobs import ReadJobs
+from .details import DetailsDrawer
 from ..shared.filters import InventoryFilters
 
 
@@ -110,7 +111,7 @@ class SourceState:
 class InstalledPage(Adw.Bin):
     __gsignals__ = {"sources-changed": (GObject.SignalFlags.RUN_LAST, None, ())}
 
-    def __init__(self, service: InventoryService | tuple[InventorySource, ...] | None, jobs: ReadJobs):
+    def __init__(self, service: InventoryService | tuple[InventorySource, ...] | None, jobs: ReadJobs, details=None):
         super().__init__()
         self.service = service
         self.jobs = jobs
@@ -167,10 +168,18 @@ class InstalledPage(Adw.Bin):
         self.status.set_vexpand(True)
         for widget in (self.filters, toolbar, self.warning, self.status, self.scroller, self.pager):
             box.append(widget)
-        self.set_child(box)
+        self.drawer = DetailsDrawer(box, jobs, details, self._refresh)
+        self.set_child(self.drawer.split)
+        self.table.set_single_click_activate(True)
+        self.table.connect("activate", self._activate_row)
         self.connect("map", self._first_load)
         self.connect("unrealize", lambda *_: jobs.detach("installed"))
         self._render()
+
+    def _activate_row(self, table, position):
+        row = self.rows.get_item(position)
+        if row is not None:
+            self.drawer.open(row.item, row.item.key in self.stale)
 
     def _status_text(self, item):
         status = item.state.value.title()
@@ -298,6 +307,7 @@ class InstalledPage(Adw.Bin):
                 summary = "Unavailable" if state.inaccessible else "Incomplete"
             progress.append(f"{label} · {summary}")
 
+        self.drawer.reconcile(items, self.stale)
         criteria = self.filters.criteria(self.query)
         had_rows = bool(items)
         self._view_generation += 1

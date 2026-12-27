@@ -107,3 +107,12 @@ class SnapInventoryTest(unittest.TestCase):
         self.assertEqual(len(page.records), len(rows))
         self.assertEqual({(r.key.native_instance, r.revision, r.active) for r in page.records},
                          {(r["name"], str(r["revision"]), r["status"] == "active") for r in rows})
+
+    def test_details_from_snap_metadata(self):
+        row = snap(summary="Local editor", publisher={"display-name": "Editor Team"},
+                   license="MIT", website="https://example.org")
+        metadata = self.read(row).records[0].metadata
+        self.assertEqual(metadata.description, "Local editor")
+        self.assertEqual(metadata.publisher, "Editor Team")
+        self.assertEqual(metadata.license, "MIT")
+        self.assertIsNone(metadata.protection)

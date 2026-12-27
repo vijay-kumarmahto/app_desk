@@ -7,7 +7,7 @@ import re
 from appdesk.application.ports.discovery import InventoryScope
 from appdesk.domain.evidence import Coverage, ReadPage
 from appdesk.domain.identity import InstallKey, Partition
-from appdesk.domain.software import Installation, InstallationState, optional_bytes
+from appdesk.domain.software import Installation, InstallationState, Metadata, optional_bytes
 from .client import SnapdClient, SnapdResponseError
 
 
@@ -48,7 +48,16 @@ def _record(row, scope):
     channel = _text(row, "channel")
     kind = _text(row, "type")
     size = row.get("installed-size")
+    publisher = row.get("publisher")
+
+    def optional(field, source=row):
+        value = source.get(field) if isinstance(source, dict) else None
+        return value if isinstance(value, str) and value.isprintable() else None
+
     return SnapInstallation(
+        metadata=Metadata(description=optional("summary"), license=optional("license"),
+                          website=optional("website"), publisher=optional("display-name", publisher)
+                          or optional("username", publisher)),
         installed_bytes=optional_bytes(size),
         key=InstallKey(scope.partition, name, _text(row, "architecture") or "unknown"),
         name=name, version=_text(row, "version"), revision=revision, origin=None,

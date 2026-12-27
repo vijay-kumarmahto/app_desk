@@ -12,6 +12,19 @@ def optional_bytes(value: object) -> int | None:
     return value if type(value) is int and 0 <= value < 2**64 else None
 
 
+@dataclass(frozen=True, slots=True)
+class Metadata:
+    description: str | None = None
+    publisher: str | None = None
+    maintainer: str | None = None
+    category: str | None = None
+    license: str | None = None
+    website: str | None = None
+    dependencies: str | None = None
+    pre_dependencies: str | None = None
+    protection: str | None = None
+
+
 class InstallationState(Enum):
     INSTALLED = "installed"
     BROKEN = "broken"
@@ -34,6 +47,7 @@ class Installation:
     app_key: str | None = None
     verified_aliases: tuple[str, ...] = ()
     installed_bytes: int | None = None
+    metadata: Metadata = Metadata()
 
     def __post_init__(self):
         validate_generation(self.generation)

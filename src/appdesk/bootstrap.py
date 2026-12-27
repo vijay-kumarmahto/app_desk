@@ -69,5 +69,7 @@ def main() -> int:
 
     from .infrastructure.persistence.preferences import Preferences
     from .presentation.main_window import run
+    from .application.details import DetailsService
+    from .infrastructure.providers.debian.details import read_details
 
-    return run(Preferences(), inventory=build_sources())
+    return run(Preferences(), inventory=build_sources(), details=DetailsService({"dpkg": read_details}))

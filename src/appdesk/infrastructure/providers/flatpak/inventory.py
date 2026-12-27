@@ -5,7 +5,7 @@ from gi.repository import GLib
 from appdesk.application.ports.discovery import InventoryScope
 from appdesk.domain.evidence import Coverage, ReadPage
 from appdesk.domain.identity import InstallKey
-from appdesk.domain.software import Installation, InstallationState, optional_bytes
+from appdesk.domain.software import Installation, InstallationState, Metadata, optional_bytes
 from .probe import FlatpakRoot
 
 
@@ -20,9 +20,19 @@ def _record(ref, scope: InventoryScope) -> Installation:
         size = ref.get_installed_size()
     except (AttributeError, GLib.Error, OSError):
         size = None
+
+    def optional(getter):
+        try:
+            value = getattr(ref, getter)()
+        except (AttributeError, GLib.Error, OSError):
+            return None
+        return value if isinstance(value, str) else None
+
     # The local deployment carries origin metadata even after a remote is removed.
     return Installation(
         installed_bytes=optional_bytes(size),
+        metadata=Metadata(description=optional("get_appdata_summary"),
+                          license=optional("get_appdata_license")),
         key=InstallKey(scope.partition, native, arch),
         name=ref.get_appdata_name() or name,
         version=ref.get_appdata_version() or None,

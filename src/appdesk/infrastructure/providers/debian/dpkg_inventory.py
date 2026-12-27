@@ -74,7 +74,10 @@ class DpkgReader:
         self.max_bytes = max_bytes
 
     def _query(self, deadline, cancelled):
-        command = [DPKG_QUERY, f"--admindir={self.database}", "-W", "-f=" + QUERY_FORMAT]
+        return self.query(deadline, cancelled, QUERY_FORMAT)
+
+    def query(self, deadline, cancelled, fmt, *targets):
+        command = [DPKG_QUERY, f"--admindir={self.database}", "-W", "-f=" + fmt, *targets]
         data = bytearray()
         with subprocess.Popen(command, env={"LC_ALL": "C"}, stdin=subprocess.DEVNULL,
                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:

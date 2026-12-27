@@ -134,3 +134,14 @@ class FlatpakInventoryTest(unittest.TestCase):
                 page = FlatpakReader(root, token).inventory(InventoryScope(root.partition, 1), None)
                 self.assertEqual(page.coverage, Coverage.INCOMPLETE)
                 self.assertIn("cancelled", page.reason)
+
+    def test_details_from_local_deployment(self):
+        ref = deployment()
+        ref.get_appdata_summary = Mock(return_value="Local editor")
+        ref.get_appdata_license = Mock(return_value="MIT")
+        self.user.list_installed_refs.return_value = [ref]
+        root = probe.probe_flatpak("host", None).roots
+        user = next(r for r in root if r.partition.root_id == "user")
+        metadata = self.read(user).records[0].metadata
+        self.assertEqual(metadata.description, "Local editor")
+        self.assertEqual(metadata.license, "MIT")
