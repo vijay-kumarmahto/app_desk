@@ -899,3 +899,39 @@ PYTHONPATH=/usr/share/appdesk dbus-run-session --config-file=/launch-bus.conf --
 
 Next eligible ID is 33, vetted upstream mappings with provenance,
 review version and revocation.
+
+## Phase 33 — Vetted upstream mappings
+
+**33 / PASS / Development Plan revision 1 (27 December 2026)**
+
+domain/matching.py defines immutable MappingProvenance, MappingRevocation,
+UpstreamMapping, IdentityEvidence, MatchKind, MatchEvidence and MappingIndex.
+A verified present installation resolves its stable app_key first or an active
+reviewed mapping for provider and native ID. Equal stable identities confirm
+two distinct keys across roots and providers. Same-name copies with different
+or missing identities remain POSSIBLE with explicit reasons. Revoking a mapping
+retains its audit record and review version while removing confirmation.
+Conflicting mappings, invalid versions and mixed active/revoked evidence are
+rejected. Residual, candidate and unverified rows never match, and a key never
+matches itself.
+
+Remaining limitation: this phase supplies domain rules only. Duplicate groups,
+UI comparison, mapping persistence and removal actions are not implemented.
+
+Changed paths: src/appdesk/domain/matching.py, tests/test_matching.py and
+docs/Work-Log.md. Reusable interfaces: MappingIndex(mappings).identity(item),
+MappingIndex.compare(first, second), MappingIndex.lookup(provider, native_id),
+UpstreamMapping.revoke(reason, review_version).
+
+Ubuntu 26.04.1, kernel 7.0.0-56-generic, Python 3.14.4. Focused tests passed
+9/9. The complete suite passed 161/161 with zero skips under GTK Broadway :86
+and native providers, including architecture and existing duplicate-adjacent
+inventory/identity fixtures. No package changes or UI capability were added.
+
+```bash
+.venv/bin/python -m unittest discover -s tests -p 'test_matching.py' -v
+APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:86 GTK_A11Y=none GSETTINGS_BACKEND=memory .venv/bin/python -m unittest discover -s tests -v
+```
+
+Next eligible ID is 34, grouping distinct active keys in duplicates.py with
+labeled out-of-filter copies and weak matches kept separate.
