@@ -9,6 +9,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk, Pango
 
 from appdesk.application.details import QuickAction, actions_for
+from appdesk.application.duplicates import DuplicateService
 from appdesk.application.inventory import InventoryCriteria, InventoryService, InventoryView, link_launchers, source_label
 from appdesk.application.sources import InventorySource, InventoryPage
 from appdesk.application.ports.discovery import InventoryScope
@@ -16,6 +17,7 @@ from appdesk.domain.evidence import Coverage, ReadPage
 from appdesk.domain.identity import Partition
 from ..jobs import ReadJobs
 from .details import DetailsDrawer
+from .duplicates import DuplicatesView
 from .launch import OpenController
 from ..shared.filters import InventoryFilters
 
@@ -114,10 +116,12 @@ class InstalledPage(Adw.Bin):
     __gsignals__ = {"sources-changed": (GObject.SignalFlags.RUN_LAST, None, ())}
 
     def __init__(self, service: InventoryService | tuple[InventorySource, ...] | None, jobs: ReadJobs,
-                 details=None, maintenance=None):
+                 details=None, maintenance=None, duplicates=None):
         super().__init__()
         self.service = service
         self.jobs = jobs
+        self.duplicate_service = (duplicates if isinstance(duplicates, DuplicateService)
+                                  else DuplicateService(duplicates))
         sources = service or ()
         if service is not None and not isinstance(service, tuple):
             sources = (InventorySource.single(service.partition.provider, service),)
@@ -177,11 +181,23 @@ class InstalledPage(Adw.Bin):
         self.next.connect("clicked", self._next_page)
         for widget in (self.previous, self.range_label, self.next):
             self.pager.append(widget)
+        self.inventory_view = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.status.set_vexpand(True)
+        for widget in (toolbar, self.warning, self.status, self.scroller, self.pager):
+            self.inventory_view.append(widget)
+        self.duplicates = DuplicatesView(
+            on_back=self.back_to_inventory,
+            on_refresh=self._refresh,
+            on_details=lambda key: self._dispatch(key, QuickAction.DETAILS),
+        )
+        self.duplicates_view = self.duplicates
+        self.view_stack = Gtk.Stack(vexpand=True)
+        self.view_stack.add_named(self.inventory_view, "inventory")
+        self.view_stack.add_named(self.duplicates, "duplicates")
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_top=18,
                       margin_start=36, margin_end=36, margin_bottom=24)
-        self.status.set_vexpand(True)
-        for widget in (self.filters, toolbar, self.warning, self.status, self.scroller, self.pager):
-            box.append(widget)
+        box.append(self.filters)
+        box.append(self.view_stack)
         self.drawer = DetailsDrawer(box, jobs, details, self._refresh)
         self.notifications = Adw.ToastOverlay(child=self.drawer.split)
         self.set_child(self.notifications)
@@ -189,9 +205,67 @@ class InstalledPage(Adw.Bin):
         self.connect("unrealize", lambda *_: self.opener.sync((), set()))
         self.table.set_single_click_activate(True)
         self.table.connect("activate", self._activate_row)
+        self._last_inventory_focus = None
+        self._return_focus = None
+        self._focus_handler = 0
         self.connect("map", self._first_load)
+        self.connect("map", self._watch_focus)
+        self.connect("unmap", self._unwatch_focus)
         self.connect("unrealize", lambda *_: jobs.detach("installed"))
         self._render()
+
+    def _watch_focus(self, *_):
+        root = self.get_root()
+        if root is not None and not self._focus_handler:
+            self._focus_handler = root.connect("notify::focus-widget", self._focus_changed)
+
+    def _unwatch_focus(self, *_):
+        if self._focus_handler:
+            root = self.get_root()
+            if root is not None:
+                root.disconnect(self._focus_handler)
+            self._focus_handler = 0
+
+    def _inventory_focus(self, focus):
+        return focus is not None and (focus.is_ancestor(self.inventory_view)
+                                      or focus.is_ancestor(self.filters))
+
+    def _focus_changed(self, root, *_):
+        focus = root.get_focus()
+        if self._inventory_focus(focus):
+            self._last_inventory_focus = focus
+            if (self.view_stack.get_visible_child_name() == "duplicates"
+                    and focus.is_ancestor(self.filters)):
+                self._return_focus = focus
+
+    def show_duplicates(self, *_):
+        if self.view_stack.get_visible_child_name() == "duplicates":
+            return
+        root = self.get_root()
+        focus = root.get_focus() if root is not None else None
+        if self._inventory_focus(focus):
+            self._last_inventory_focus = focus
+        self._return_focus = self._last_inventory_focus
+        self.drawer.split.set_show_sidebar(False)
+        self.view_stack.set_visible_child_name("duplicates")
+        self.duplicates.back.grab_focus()
+
+    def back_to_inventory(self, *_):
+        if self.view_stack.get_visible_child_name() != "duplicates":
+            return None
+        self.view_stack.set_visible_child_name("inventory")
+        target, self._return_focus = self._return_focus, None
+        root = self.get_root()
+        if target is not None and (root is None or target.get_root() != root
+                                   or not target.is_visible() or not target.is_sensitive()):
+            target = None
+        if target is not None and target.grab_focus():
+            return target
+        if self.filters.get_visible() and self.filters.child_focus(Gtk.DirectionType.TAB_FORWARD):
+            return root.get_focus() if root is not None else None
+        if self.refresh.get_visible() and self.refresh.grab_focus():
+            return self.refresh
+        return None
 
     def _activate_row(self, table, position):
         row = self.rows.get_item(position)
@@ -449,6 +523,7 @@ class InstalledPage(Adw.Bin):
         self._show_page(offset)
         if self.stale:
             notices.append("Stale rows are from the last complete scan.")
+        self._update_duplicates(criteria, notices, pending=pending)
         self.progress.set_text("     ".join(progress))
         self.warning.set_text("\n".join(notices))
         self.warning.set_visible(bool(notices))
@@ -473,3 +548,12 @@ class InstalledPage(Adw.Bin):
             title, reason = "No installations found", "The selected sources returned no records."
         self.status.set_title(title)
         self.status.set_description(reason)
+
+    def _update_duplicates(self, criteria, notices, *, pending=False):
+        report = self.duplicate_service.compare(self._snapshot.values(), criteria)
+        self.duplicates.render(
+            report,
+            notice="\n".join(notices),
+            pending=pending,
+            unavailable=not self.sources,
+        )

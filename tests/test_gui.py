@@ -1107,3 +1107,128 @@ class ShellTest(unittest.TestCase):
             self.assertEqual(launcher.launch.call_count, 3)
             for call in launcher.launch.call_args_list:
                 self.assertEqual(call.args, (first, route))
+
+    def test_duplicate_comparison_menu_view_and_back(self):
+        from dataclasses import replace
+        from unittest.mock import Mock
+        from appdesk.application.sources import InventorySource
+        from appdesk.domain.evidence import Coverage, ReadPage
+        from appdesk.infrastructure.persistence.preferences import Preferences
+        from appdesk.presentation.main_window import MainWindow
+        from test_inventory_filters import item
+
+        system = replace(
+            item("Editor", kind="Application"), app_key="org.example.Editor",
+            version="1.0", installed_bytes=2048,
+        )
+        user = replace(
+            item("Editor", "flatpak", "user", "Application", "flatpak"),
+            app_key="org.example.Editor", version="2.0", installed_bytes=None,
+        )
+        snap = replace(
+            item("Editor", "snapd", "system", "Application", "snap"),
+            app_key="org.example.Editor", version=None, installed_bytes=4096,
+        )
+        fork_system = replace(
+            item("Fork Editor", kind="Application"), app_key="org.example.ForkA",
+        )
+        fork_user = replace(
+            item("fork editor", "flatpak", "user", "Application", "flatpak"),
+            app_key="org.example.ForkB",
+        )
+        groups = (
+            ("Debian", system, fork_system),
+            ("Snap", snap),
+            ("Flatpak", user, fork_user),
+        )
+        sources = []
+        for label, *rows in groups:
+            root = rows[0].key.partition
+            service = Mock(partition=root)
+            service.discover.return_value = ReadPage(
+                root, 1, "all", Coverage.COMPLETE, tuple(rows))
+            sources.append(InventorySource.single(label, service))
+        window = MainWindow(self.app, Preferences(), tuple(sources))
+        self.addCleanup(window.destroy)
+        window.present()
+        window.stack.set_visible_child_name("installed")
+        page = window.stack.get_visible_child()
+        self.wait_until(lambda: all(state.report for state in page.sources))
+        window.search.set_text("Editor")
+        window.search.emit("activate")
+        page.filters.scopes.choices["system"].set_active(True)
+        self.assertEqual(page.status.get_visible(), False)
+
+        model = window.menu.get_menu_model()
+        entries = {}
+        for index in range(model.get_n_items()):
+            label = model.get_item_attribute_value(index, "label", None).get_string()
+            action = model.get_item_attribute_value(index, "action", None).get_string()
+            entries[label] = action
+        self.assertEqual(entries["Duplicate applications"], "win.duplicates")
+        self.assertNotIn("Duplicate applications (unavailable)", entries)
+
+        target = page.filters.clear
+        target.grab_focus()
+        self.wait_until(lambda: window.get_focus() == target)
+        window.stack.set_visible_child_name("updates")
+        self.wait_until(lambda: window.stack.get_visible_child_name() == "updates")
+        self.assertTrue(window.activate_action("win.duplicates", None))
+        self.assertEqual(window.stack.get_visible_child_name(), "installed")
+        self.assertEqual(page.view_stack.get_visible_child_name(), "duplicates")
+
+        view = page.duplicates
+        self.assertEqual(len(view.group_cards), 1)
+        self.assertEqual(len(view.possible_cards), 1)
+        group = view.group_cards[0]
+        self.assertEqual(group.get_title(), "Editor")
+        description = group.get_description()
+        self.assertIn("Confirmed match · 3 installations", description)
+        self.assertIn("org.example.Editor", description)
+        self.assertIn("matching stable upstream identity", description)
+        rows = {row.key: row for row in group.copy_rows}
+        self.assertEqual(set(rows), {system.key, user.key, snap.key})
+        self.assertTrue(rows[user.key].out_of_filter)
+        self.assertIn("Outside current filters", rows[user.key].get_title())
+        self.assertIn("Version: 2.0", rows[user.key].get_subtitle())
+        self.assertIn("Root: user", rows[user.key].get_subtitle())
+        self.assertIn("Source: flatpak", rows[user.key].get_subtitle())
+        self.assertIn("Storage: Unknown", rows[user.key].get_subtitle())
+        self.assertIn("Running: Unknown", rows[user.key].get_subtitle())
+        self.assertIn("Root: system", rows[system.key].get_subtitle())
+        self.assertIn("Version: 1.0", rows[system.key].get_subtitle())
+        self.assertIn("Version: Unknown", rows[snap.key].get_subtitle())
+        self.assertNotIn("Outside current filters", rows[system.key].get_title())
+        possible = view.possible_cards[0]
+        self.assertIn("Possible match · not confirmed", possible.get_description())
+        self.assertIn("different stable upstream identities", possible.get_description())
+        possible_rows = {row.key: row for row in possible.copy_rows}
+        self.assertEqual(set(possible_rows), {fork_system.key, fork_user.key})
+        self.assertIn("Subject 1", possible_rows[fork_system.key].get_title())
+        self.assertIn("Subject 2", possible_rows[fork_user.key].get_title())
+        self.assertTrue(possible_rows[fork_user.key].out_of_filter)
+        self.assertIn("Outside current filters", possible_rows[fork_user.key].get_title())
+        self.assertIn("Removal actions are disabled", view.removal_disabled.get_text())
+
+        ancestors = []
+        pending = [view]
+        from gi.repository import Gtk
+        while pending:
+            widget = pending.pop()
+            if isinstance(widget, Gtk.Button):
+                ancestors.append(widget)
+            child = widget.get_first_child()
+            while child is not None:
+                pending.append(child)
+                child = child.get_next_sibling()
+        self.assertFalse(any("remove" in (button.get_label() or "").casefold()
+                             or "uninstall" in (button.get_label() or "").casefold()
+                             for button in ancestors))
+
+        self.wait_until(lambda: window.get_focus() == view.back)
+        view.back.emit("clicked")
+        self.assertEqual(page.view_stack.get_visible_child_name(), "inventory")
+        self.assertEqual(window.search.get_text(), "Editor")
+        self.assertEqual(page.filters.scopes.selected, {"system"})
+        self.wait_until(lambda: window.get_focus() == target)
+        self.assertEqual(page.filters.sort.get_selected(), 0)

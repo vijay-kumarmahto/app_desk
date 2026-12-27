@@ -972,3 +972,47 @@ APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY
 
 Next eligible ID is 35, opening duplicate comparison from the menu and
 restoring the prior Installed view with filters and focus.
+
+## Phase 35 — Duplicate comparison subview
+
+**35 / PASS / Development Plan revision 1 (27 December 2026)**
+
+presentation/installed/duplicates.py adds DuplicatesView, CopyRow,
+DuplicateGroupCard and PossibleMatchCard. The main menu now exposes the
+enabled "Duplicate applications" action and switches from any primary tab to
+the Installed comparison subview while Installed remains active. Confirmed
+groups show their upstream identity, reasons, mapping provenance and every
+active copy. Each copy shows version, state, source, provider, scope, root,
+environment, architecture, native ID, storage, an explicit unknown running
+state and whether it is outside the current filters. Possible matches remain
+separate advisories with their reasons, mapping evidence and preserved
+subject boundaries.
+
+The shared search and filter bar remains active for the comparison. Removal
+actions are not offered and the view says they are disabled. Activating a
+copy reuses the existing details drawer; no mapping persistence, combined
+storage union or uninstall route is added. Back returns to Installed with the
+current search, filters and previously focused inventory control restored.
+Switching to Installed from another primary tab resets the advanced subview.
+Focus is tracked only within the inventory and shared filter controls.
+
+Changed paths: src/appdesk/presentation/installed/duplicates.py,
+src/appdesk/presentation/installed/page.py,
+src/appdesk/presentation/main_window.py, tests/test_gui.py, README.md and
+docs/Work-Log.md. Reusable interfaces: MainWindow menu action
+win.duplicates; InstalledPage.show_duplicates(), back_to_inventory();
+DuplicatesView.render(report, notice=..., pending=..., unavailable=...),
+group_cards, possible_cards, copy_rows; CopyRow.out_of_filter.
+
+Ubuntu 26.04.1, Python 3.14.4, GTK Broadway :95. The focused duplicate menu,
+view and Back test passed 1/1. Complete suite passed 172/172 with zero skips
+under native providers and GTK Broadway. Architecture import checks passed.
+No package mutation capability or support-matrix row changed.
+
+```bash
+.venv/bin/python -m unittest discover -s tests -p 'test_gui.py' -k duplicate_comparison -v
+APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:95 GTK_A11Y=none GSETTINGS_BACKEND=memory .venv/bin/python -m unittest discover -s tests -v
+```
+
+Next eligible ID is 36, stable resource unions with separate exclusive,
+shared and estimated storage buckets in accounting.py.

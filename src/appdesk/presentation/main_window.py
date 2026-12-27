@@ -38,7 +38,8 @@ class ModulePage(Adw.Bin):
 
 
 class MainWindow(Adw.ApplicationWindow):
-    def __init__(self, application, preferences, inventory=None, details=None, maintenance=None):
+    def __init__(self, application, preferences, inventory=None, details=None, maintenance=None,
+                 duplicates=None):
         super().__init__(application=application, title="AppDesk",
                          default_width=1100, default_height=700)
         self.stack = Gtk.Stack()
@@ -46,14 +47,20 @@ class MainWindow(Adw.ApplicationWindow):
         self._pending = None
         for title, icon, reason in PAGES:
             self.states[title.lower()] = TabState()
-            page = (InstalledPage(inventory, ReadJobs(), details, maintenance) if title == "Installed"
-                    else ModulePage(title, icon, reason))
+            page = (InstalledPage(inventory, ReadJobs(), details, maintenance, duplicates)
+                    if title == "Installed" else ModulePage(title, icon, reason))
             self.stack.add_titled(page, title.lower(), title)
 
         menu = Gio.Menu()
-        for label in ("Install from file or URL", "Storage analysis", "Duplicate applications"):
+        for label in ("Install from file or URL", "Storage analysis"):
             menu.append(f"{label} (unavailable)", "win.unavailable")
+        menu.append("Duplicate applications", "win.duplicates")
         menu.append("Close window", "window.close")
+        actions = Gio.SimpleActionGroup()
+        self.duplicates_action = Gio.SimpleAction.new("duplicates", None)
+        self.duplicates_action.connect("activate", self._show_duplicates)
+        actions.add_action(self.duplicates_action)
+        self.insert_action_group("win", actions)
         self.menu = Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu,
                                    tooltip_text="Main menu")
         self.search = Gtk.SearchEntry(placeholder_text="Search Explore", hexpand=True)
@@ -105,8 +112,13 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _switch(self, *_):
         self._cancel_pending()
+        previous = self._active
         self._active = self.stack.get_visible_child_name()
         state = self.states[self._active]
+        if self._active == "installed" and previous != "installed":
+            restored = self.stack.get_child_by_name("installed").back_to_inventory()
+            if restored is not None:
+                state.focus = restored
         with self.search.handler_block(self._changed_id):
             self.search.set_placeholder_text(f"Search {self._active.title()}")
             self.search.set_text(state.query)
@@ -116,6 +128,11 @@ class MainWindow(Adw.ApplicationWindow):
             if not self.tabs.get_focus_child():
                 self.tabs.child_focus(Gtk.DirectionType.TAB_FORWARD)
         self._dispatch()
+
+    def _show_duplicates(self, *_):
+        if self.stack.get_visible_child_name() != "installed":
+            self.stack.set_visible_child_name("installed")
+        self.stack.get_child_by_name("installed").show_duplicates()
 
     def _cancel_pending(self):
         if self._pending is not None:
@@ -142,11 +159,12 @@ class MainWindow(Adw.ApplicationWindow):
 
 
 
-def run(preferences, inventory, details=None, maintenance=None) -> int:
+def run(preferences, inventory, details=None, maintenance=None, duplicates=None) -> int:
     app = Adw.Application()
 
     def activate(application):
-        window = application.get_active_window() or MainWindow(application, preferences, inventory, details, maintenance)
+        window = application.get_active_window() or MainWindow(
+            application, preferences, inventory, details, maintenance, duplicates)
         window.present()
 
     app.connect("activate", activate)
