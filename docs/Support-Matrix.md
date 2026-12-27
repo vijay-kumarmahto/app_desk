@@ -1,10 +1,10 @@
 # AppDesk support matrix
 
-**Status snapshot:** Phase 15 · 27 December 2026 · Baseline [Phase 01](Work-Log.md)
+**Status snapshot:** Phase 28 · 27 December 2026 · Baseline [Phase 01](Work-Log.md)
 
 **Design basis:** [Development Plan](Development-Plan.md) revision 1, [HLD](HLD.md) revision 3, [LLD](LLD.md) revision 1.2, [SRS](Software%20requirements.md) revision 19
 
-Each row identifies one **build × provider × root × action** combination. Only validated rows permit changes. Read-only rows permit verified inspection or preview. Only the B1 system dpkg inventory has passed read-only verification. All writes remain disabled.
+Each row identifies one **build × provider × root × action** combination. Only validated rows permit changes. Read-only rows permit verified inspection or preview. The B1 inventory checks cover system dpkg, host snapd and user Flatpak. All writes remain disabled.
 
 ## Status vocabulary
 
@@ -15,13 +15,13 @@ Each row identifies one **build × provider × root × action** combination. Onl
 | **validated** | The exact action passed the required contract, negative/adversarial, native and recovery checks for this combination. | Yes, within the tested scope and provider version. | All prerequisites in the Development Plan row and qualification checklist, including disposable-VM evidence for state changes, refusal tests recorded as unimplemented/unsupported, and a support-matrix evidence entry. |
 | **unsupported** | Not available by build, provider, root or product policy, or deliberately withheld. | No (disabled) and must show a reason. | A reason and blocking gate/phase are recorded here. Moving to another status requires a new plan row or explicit qualification with evidence; never fall back to a different provider during execution. |
 
-**Current status usage:** The Phase 15 inventory check qualifies one read-only row. No write action is validated. Absence of a row also means unavailable; it never implies approval.
+**Current status usage:** Three inventory rows have read-only evidence. No write action is validated. Absence of a row also means unavailable; it never implies approval.
 
 ## Builds
 
 | Build | Target platform | Status at snapshot | Notes |
 |---|---|---|---|
-| **B1** — Ubuntu 26.04 LTS amd64 native DEB (preview) | Ubuntu 26.04.1 LTS, x86_64 | **untested** | Primary build target from Phase 01; packaging and launch qualification occur at Phase 28. The matrix below applies only to B1 on a reference host with the listed provider versions. |
+| **B1** — Ubuntu 26.04 LTS amd64 native DEB (preview) | Ubuntu 26.04.1 LTS, x86_64 | **read-only** | Phase 28 preview 0.1.0~dev0+preview28.1 passed package and GTK launch checks. The matrix below applies only to B1 on a reference host with the listed provider versions. |
 | **B2** — AppDesk Snap build | Snap runtime | **unsupported** | No qualified build or host-visibility evidence. Packaging and Phase 28 checks must be repeated on this build before any row can move to untested/read-only/validated. |
 | **B3** — AppDesk Flatpak build | Flatpak runtime | **unsupported** | Same separate-build requirement; host managers and files must be demonstrated accessible per format. |
 | **B4** — RPM/DNF or Pacman host build | RPM/Pacman-based distribution | **unsupported** | No qualified host build in phases 01–110 except the provider-extension rows 107–110, which require a separate environment and qualification. |
@@ -45,8 +45,8 @@ Runtime provider presence is separate from build support. A missing provider mak
 |---|---|---|
 | dpkg | 1.23.7 (`1.23.7ubuntu1.1`) present | System inventory passed read-only verification in Phase 15. |
 | APT | 3.2.2 (`3.2.2ubuntu0.1`) present | Rows are untested pending APT phases; dpkg remains independent inventory authority. |
-| snapd / snap | 2.78 (`2.78+ubuntu26.04`) present | Local API probe and rows remain untested; CLI presence does not prove daemon compatibility. |
-| Flatpak | **absent** | Flatpak rows are build-design untested but runtime-unavailable on this reference host until a compatible Flatpak installation is present and probed. |
+| snapd / snap | 2.78 (`2.78+ubuntu26.04`) present | Phase 28 checked the local API against the packaged host inventory. |
+| Flatpak | **absent** | User inventory was checked using an isolated Flatpak 1.16.6 deployment. Without the optional binding the UI reports the source unavailable. |
 | RPM / DNF / Pacman | RPM and Pacman absent, DNF unverified | Provider rows are unsupported for B1. |
 | PackageKit | Package `1.3.4` present; `pkcon` absent | Not an advertised provider or second writer for B1; unsupported as a separate executor. |
 | AppStream | `appstreamcli` 1.1.2 present | Metadata enrichment only; no installation authority. |
@@ -99,7 +99,7 @@ Rows below are B1 host-process combinations only. `untested` rows are disabled u
 
 | Build | Provider | Root | Action | Status | Gate / reason / evidence |
 |---|---|---|---|---|---|
-| B1 | snapd | snap-host | Installed inventory | untested | Phases 20–21; bounded local API, explicit absent/timeout distinctions. |
+| B1 | snapd | snap-host | Installed inventory | read-only | Phase 28 packaged comparison against local snapd 2.78 and missing-socket VM checks. |
 | B1 | snapd | snap-host | Details | untested | Phase 26; identity, confinement and metadata where available. |
 | B1 | snapd | snap-host | Storage analysis | unsupported | No Snap storage locator qualification scheduled in the current plan. |
 | B1 | snapd | snap-host | Open | untested | Phases 30–32 via verified launcher route. |
@@ -115,11 +115,11 @@ Rows below are B1 host-process combinations only. `untested` rows are disabled u
 
 ### Flatpak — `user`, `system` and `named-system` roots
 
-Runtime note: Flatpak is absent on the Phase 01 reference host, so these rows are additionally unavailable there until a compatible Flatpak installation is present and probed. Build support stays untested, not validated.
+Runtime note: Flatpak is absent on the Phase 01 reference host, so these rows are additionally unavailable there until a compatible Flatpak installation is present and probed. The preview check covers user inventory only.
 
 | Build | Provider | Root | Action | Status | Gate / reason / evidence |
 |---|---|---|---|---|---|
-| B1 | Flatpak | user | Installed inventory | untested | Phase 19; enumerate user installation deployments/branches/runtimes. |
+| B1 | Flatpak | user | Installed inventory | read-only | Phase 28 user ref comparison with Flatpak 1.16.6 and missing-binding VM checks. |
 | B1 | Flatpak | user | Details | untested | Phases 26–27; declared vs effective permissions. |
 | B1 | Flatpak | user | Storage analysis | untested | Phases 38–40; unique profile shared across branches. |
 | B1 | Flatpak | user | Open | untested | Phases 30–32; copy-specific launcher route. |
@@ -221,10 +221,22 @@ When a phase passes, update only the exact affected row(s) and append evidence t
 
 ## Phase 22 development evidence · 27 December 2026
 
-The Phase 15 tables above are a historical snapshot. The current development
+The original Phase 15 snapshot covered only dpkg. The current development
 shell enables read-only inventory for visible host dpkg and snapd databases
 and discovered Flatpak user, default system and named system installations.
 Unavailable sources report their own failure and can be retried. See
 [Phase 22](Work-Log.md#phase-22--combined-installed-inventory) for native
-comparisons, including temporary Flatpak roots. Packaged B1 qualification
-remains scheduled for Phase 28. No write capability has been enabled.
+comparisons, including temporary Flatpak roots. Packaged B1 evidence follows. No write capability has been enabled.
+
+## Phase 28 packaged preview · 27 December 2026
+
+B1 `0.1.0~dev0+preview28.1` exposes read-only inventory. Native comparison
+of the extracted DEB used Ubuntu 26.04.1 amd64, dpkg 1.23.7, snapd 2.78
+and an isolated Flatpak 1.16.6 user installation. The package tests compared
+the keys with dpkg-query, snapd instance names and revisions, and the local
+Flatpak ref list. The two offline guest scenarios covered absent snapd and
+missing or partial Flatpak coverage. See [the release checks](../packaging/debian/README.md)
+and [the work log](Work-Log.md) for evidence and timing limitations.
+The development drawer remains available for inspection. This gate does
+not qualify every metadata field, additional Flatpak roots, other builds
+or any package management action.

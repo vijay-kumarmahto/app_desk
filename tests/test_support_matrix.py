@@ -12,7 +12,11 @@ def check(data):
             b,p,r,a,s,e = map(str.strip,line.strip("|").split("|"))
             key = b,p,r,a
             assert all(key) and key not in rows and e
-            if key == ("B1", "dpkg", "system", "Installed inventory"):
+            if key in {
+                ("B1", "dpkg", "system", "Installed inventory"),
+                ("B1", "snapd", "snap-host", "Installed inventory"),
+                ("B1", "Flatpak", "user", "Installed inventory"),
+            }:
                 assert s == "read-only"
             else:
                 assert s in {"untested", "unsupported"}
@@ -25,8 +29,8 @@ def check(data):
     return len(rows)
 
 class SupportMatrixTest(unittest.TestCase):
-    def test_phase15_snapshot(self):
-        """Only the native dpkg system inventory has earned read access."""
+    def test_phase28_snapshot(self):
+        """Only the three preview inventory combinations have passed the packaging checks."""
         doc = (DOCS / "Support-Matrix.md").read_text()
         self.assertGreaterEqual(check(doc), 101)
         for status in ("validated", "read-only"):

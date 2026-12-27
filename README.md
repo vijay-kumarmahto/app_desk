@@ -2,6 +2,13 @@
 
 **App Desk** is a modern, unified Linux application manager designed to simplify how users discover, install, update, and manage applications across multiple formats (Flatpak, Snap, AppImage, and native package managers like APT, DNF, and Pacman).
 
+## Read-only preview
+
+Build the Ubuntu 26.04 amd64 preview with `python3 packaging/debian/build.py`.
+The DEB is written to `build/debian/`. See the [build and VM checks](packaging/debian/README.md)
+and [qualified provider combinations](docs/Support-Matrix.md). AppDesk can
+inspect local inventory. Package changes, Explore and Updates remain disabled.
+
 ## Documentation
 - [Software Requirements Specification (SRS)](docs/Software%20requirements.md)
 - [High-Level Design](docs/HLD.md)

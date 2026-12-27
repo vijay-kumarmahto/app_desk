@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=AppDesk
+GenericName=Software Inventory
+Comment=Inspect installed software and permissions
+Exec=appdesk
+Icon=system-software-install
+Terminal=false
+Categories=System;
+StartupNotify=true

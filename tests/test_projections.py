@@ -167,3 +167,14 @@ class ProjectionTest(unittest.TestCase):
         cached = load_inventory(self.db, self.root)
         self.assertEqual({r.name for r in cached}, {"apt", "other", "Compiler", "libjava"})
         self.assertEqual([r.name for r in filter_inventory(cached, criteria)], ["libjava"])
+
+    def test_full_disk_during_refresh_keeps_last_complete_inventory(self):
+        self.assertTrue(publish_inventory(self.db, self.scan("control")))
+        pending = self.scan(*(f"package-{i}" for i in range(200)))
+        pages = self.db.execute("PRAGMA page_count").fetchone()[0]
+        self.db.execute(f"PRAGMA max_page_count={pages}")
+        with self.assertRaises(sqlite3.OperationalError) as caught:
+            publish_inventory(self.db, pending)
+        self.assertEqual(caught.exception.sqlite_errorcode, sqlite3.SQLITE_FULL)
+        self.assertEqual(self.rows(), [("control", 1, 1)])
+        self.assertEqual(self.db.execute("SELECT published FROM inventory_scan").fetchone(), (1,))

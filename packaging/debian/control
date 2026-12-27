@@ -1,0 +1,12 @@
+Package: appdesk
+Version: 0.1.0~dev0+preview28.1
+Architecture: all
+Section: utils
+Priority: optional
+Maintainer: AppDesk contributors <appdesk@localhost.invalid>
+Depends: python3 (>= 3.14), python3-gi (>= 3.56), gir1.2-gtk-4.0 (>= 4.22), gir1.2-adw-1 (>= 1.9), dpkg
+Suggests: gir1.2-flatpak-1.0, flatpak, snapd
+Description: Read-only desktop software inventory (development preview)
+ Inspect installed Debian packages and available local Snap and Flatpak
+ installations. Search and filter the inventory and inspect details.
+ Package changes are disabled.

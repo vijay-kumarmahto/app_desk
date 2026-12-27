@@ -703,3 +703,64 @@ confirmed all three observations. With an absent executable the declaration
 remained and effective access was unknown. No host packages were installed.
 
 Next eligible ID is 28, the read-only preview packaging and VM verification gate.
+
+## Phase 28 — Read-only Debian preview
+
+**28 / PASS / Development Plan revision 1 (27 December 2026)**
+
+B1 `appdesk_0.1.0~dev0+preview28.1_all.deb` has SHA-256
+`27d58810ce757aa216abba59b9dbb9573d83eda160887443ce5446ddd8dc0336`.
+The reproducible builder under packaging/debian includes the desktop entry,
+isolated launcher, Python payload and three migrations. No maintainer scripts,
+privileged helper or package mutation controls. Build outputs stay under
+build/debian. [Reproduction steps](../packaging/debian/README.md).
+
+Two offline QEMU 10.2 TCG guests used Ubuntu 26.04.1 amd64 kernel
+7.0.0-56-generic, two virtual CPUs, 4 GiB RAM and GTK Broadway. These were
+minimal RAM-backed guest images assembled from the distribution runtime
+files and matching dpkg records. They did not run full desktop sessions.
+The populated image added tree and one local Flatpak user app. Both
+lacked snapd. The clean image lacked the Flatpak binding. The populated
+image reported the inaccessible system Flatpak root separately from the
+working user deployment. Both compared dpkg identities against dpkg-query.
+
+The launch checks exercised the installed command with --smoke-test and
+opened the installed MainWindow in a separate process as UID 1000. The
+upgrade fixture was built from the same application code at preview28.0.
+An initial populated run displayed live data before the cache callback.
+The repeatable cached scenario holds live dpkg discovery until cached rows
+appear and then checks the complete live result. The package itself does
+not delay live results.
+
+Both guests installed, upgraded and removed the package successfully.
+The theme and cache survived, the final package lists matched the original
+lists, and tree 2.3.1 still ran in the populated guest.
+
+| Guest | Rows | Cold first rows | Cached dpkg rows | Search p95 cold / cached |
+|---|---:|---:|---:|---:|
+| Clean | 251 | 12,273 ms | 13,815 ms | 5,376 / 5,673 ms |
+| Populated | 253 | 10,000 ms | 15,306 ms | 5,224 / 5,558 ms |
+
+These software-emulated guest times exceed the proposed targets. On the
+development host, two fresh GTK processes reading 10,000 synthetic SQLite
+records after guest shutdown reached cached rows in 404.1 and 424.3 ms.
+Search p95 over 20 dispatches per process was 157.1 and 121.0 ms. Under
+concurrent VM load the earlier search p95 values were 198.8 and 209.9 ms.
+These are development measurements. Reference hardware, full Wayland
+desktop integration and screen-reader qualification remain unverified.
+
+```bash
+python3 packaging/debian/build.py
+desktop-file-validate packaging/desktop/appdesk.desktop
+export APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:84 GTK_A11Y=none GSETTINGS_BACKEND=memory
+.venv/bin/python -m unittest discover -s tests -v
+python3 tests/scenarios/benchmark.py build/debian/appdesk_0.1.0~dev0+preview28.1_all.deb
+```
+
+The full suite passed 133/133 including the reproducible DEB, packaged v1
+cache migration, SQLite full-disk rollback, partial reads and corrupt cache.
+Five focused GTK tests passed at 2× scaling. Another 21 checks loaded the
+extracted package directly, including comparison with dpkg, snapd and the
+Flatpak user root. See the Phase 28 support matrix for qualified scope.
+
+Next eligible ID is 29, Details-only actions bound to the captured installation key.
