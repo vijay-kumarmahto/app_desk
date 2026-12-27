@@ -833,3 +833,40 @@ candidates remained unverified. dpkg-query independently confirmed
 gnome-calculator ownership of org.gnome.Calculator.desktop.
 
 Next eligible ID is 31, a verified launch route as the signed-in user.
+
+## Phase 31 — Verified signed-in user launch route
+
+**31 / PASS / Development Plan revision 1 (27 December 2026)**
+
+application/ports/desktop.py defines Launcher, LaunchRoute and LaunchResult.
+infrastructure/linux/launcher.py implements LinuxLauncher.resolve(item, stale=...)
+and launch(item, route, stale=...) for workers. Both recheck the host dpkg key,
+installation state, current UID, desktop precedence, exact package ownership
+and reviewed file identities. The Debian reader now shares unique_owners
+between discovery and launch verification. The route uses a checked executable
+descriptor and a fixed argument vector. It bypasses generic D-Bus activation
+and never interprets desktop commands.
+
+Scope is Ubuntu amd64 gnome-text-editor 50.1-0ubuntu0.1 with the reviewed
+binary and desktop file hashes. A package upgrade needs fresh qualification.
+The standalone option starts a separate instance without restoring the prior
+session. Acceptance leaves running state unknown. No UI action or support
+matrix promotion occurs until Phase 32.
+
+Ubuntu 26.04.1, GTK Broadway :84. tests/test_launcher.py covers forwarding
+to the wrong root, stale and unverified rows, account and ownership changes,
+file replacement, cancellation, rejection and timeout. Focused tests passed
+18/18. The full suite passed 149/149. tests/scenarios/launch.py held the
+usual editor bus name on a private session, launched with a disposable
+profile and observed the separate process with the expected executable
+and UID for two seconds. It closed only the test child. The repeat with
+launch-bus.conf disabled unrelated desktop service activation.
+
+```bash
+.venv/bin/python -m unittest discover -s tests -k launcher -k desktop_entries -k architecture
+GDK_BACKEND=broadway BROADWAY_DISPLAY=:84 dbus-run-session --config-file=tests/scenarios/launch-bus.conf -- .venv/bin/python tests/scenarios/launch.py
+APPDESK_NATIVE_TESTS=1 APPDESK_GUI_TESTS=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:84 GTK_A11Y=none GSETTINGS_BACKEND=memory .venv/bin/python -m unittest discover -s tests -v
+```
+
+Next eligible ID is 32, expose Open through the shared dispatcher with
+failure feedback and verify the selected copy in a disposable VM.

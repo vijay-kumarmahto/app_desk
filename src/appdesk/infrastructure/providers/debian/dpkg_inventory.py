@@ -80,9 +80,12 @@ class DpkgReader:
         return self._run(deadline, cancelled, "-W", "-f=" + fmt, *targets)
 
     def desktop_owners(self, cancelled):
-        """Keep all claims, including architecture qualifiers and shared files."""
-        output = self._run(monotonic() + self.timeout, cancelled, "-S",
-                           "/usr/share/applications/*.desktop")
+        return self.unique_owners(monotonic() + self.timeout, cancelled,
+                                  "/usr/share/applications/*.desktop")
+
+    def unique_owners(self, deadline, cancelled, *paths):
+        """Retain architecture qualifiers and reject shared or diverted paths."""
+        output = self._run(deadline, cancelled, "-S", "--", *paths)
         owners = {}
         for line in (output or "").splitlines():
             packages, sep, path = line.partition(": ")
