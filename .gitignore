@@ -9,3 +9,5 @@ __pycache__/
 # Local package builds
 build/
 src/*.egg-info/
+
+.pytest_cache/

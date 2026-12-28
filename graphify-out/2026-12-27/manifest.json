@@ -1,0 +1,860 @@
+{
+  ".claude/settings.json": {
+    "mtime": 1798313459.7956774,
+    "seen": 1798314355.8519084,
+    "ast_hash": "0a0ef578e59e2bb38c69f1dcb49a0e1a",
+    "semantic_hash": "0a0ef578e59e2bb38c69f1dcb49a0e1a"
+  },
+  ".claude/CLAUDE.md": {
+    "mtime": 1798313459.7968755,
+    "seen": 1798314355.8519177,
+    "ast_hash": "9b31786b637be3c13978bec4c2330752",
+    "semantic_hash": "9b31786b637be3c13978bec4c2330752"
+  },
+  "AGENTS.md": {
+    "mtime": 1798313360.0808318,
+    "seen": 1798314355.8519223,
+    "ast_hash": "985c2e1d3d6b1b9d10b6521b4361a295",
+    "semantic_hash": "985c2e1d3d6b1b9d10b6521b4361a295"
+  },
+  "CLAUDE.md": {
+    "mtime": 1798313345.3126802,
+    "seen": 1798314355.8519247,
+    "ast_hash": "83002ea5db332b40a385c8bc35c52169",
+    "semantic_hash": "83002ea5db332b40a385c8bc35c52169"
+  },
+  "README.md": {
+    "mtime": 1798380544.7297604,
+    "seen": 1798380545.8046007,
+    "ast_hash": "cf774f4d025759082bb1dbfa7dfe2aaa",
+    "semantic_hash": ""
+  },
+  "docs/Development-Plan.md": {
+    "mtime": 1798314266.023701,
+    "seen": 1798314355.8519297,
+    "ast_hash": "82204d51ba4bfa3fcb35772ba987c816",
+    "semantic_hash": "82204d51ba4bfa3fcb35772ba987c816"
+  },
+  "docs/HLD.md": {
+    "mtime": 1798314262.619341,
+    "seen": 1798314355.8519316,
+    "ast_hash": "71ae9de77a07e7bc50da376f61f83a35",
+    "semantic_hash": "71ae9de77a07e7bc50da376f61f83a35"
+  },
+  "docs/LLD.md": {
+    "mtime": 1798314266.0249503,
+    "seen": 1798314355.8519332,
+    "ast_hash": "61dea40e43a385d5e2412c05937603d7",
+    "semantic_hash": "61dea40e43a385d5e2412c05937603d7"
+  },
+  "docs/Project-Structure.md": {
+    "mtime": 1798314266.023888,
+    "seen": 1798314355.8519347,
+    "ast_hash": "1e77df5901599c4fe54c18c3457f2c54",
+    "semantic_hash": "1e77df5901599c4fe54c18c3457f2c54"
+  },
+  "docs/Software requirements.md": {
+    "mtime": 1798306605.2694523,
+    "seen": 1798314355.851936,
+    "ast_hash": "31311d90fe3bd8f90bdf42822ba56365",
+    "semantic_hash": "31311d90fe3bd8f90bdf42822ba56365"
+  },
+  "docs/UI-UX Design.md": {
+    "mtime": 1798306905.0002408,
+    "seen": 1798314355.8519373,
+    "ast_hash": "ae30b84540209e0856bebec09fb7e148",
+    "semantic_hash": "ae30b84540209e0856bebec09fb7e148"
+  },
+  "requirements-dev.txt": {
+    "mtime": 1798313301.0836895,
+    "seen": 1798314355.851939,
+    "ast_hash": "9b14200c4de493aac1b4939170a06cd8",
+    "semantic_hash": "9b14200c4de493aac1b4939170a06cd8"
+  },
+  "tests/test_support_matrix.py": {
+    "mtime": 1798362391.883001,
+    "seen": 1798362523.2461016,
+    "ast_hash": "cf2ac0f930ac224b1d6e3cb4a8274c50",
+    "semantic_hash": ""
+  },
+  "docs/Support-Matrix.md": {
+    "mtime": 1798362448.9142034,
+    "seen": 1798362523.246111,
+    "ast_hash": "12de01fa14d31b3d287e551a2ed55418",
+    "semantic_hash": ""
+  },
+  "docs/Work-Log.md": {
+    "mtime": 1798380809.3347757,
+    "seen": 1798380817.553743,
+    "ast_hash": "9322364165509c38cd5eaa0fc5aa0328",
+    "semantic_hash": ""
+  },
+  "pyproject.toml": {
+    "mtime": 1798379251.046995,
+    "seen": 1798379330.5568814,
+    "ast_hash": "641608a82359d67af5010a72b9bb45f8",
+    "semantic_hash": ""
+  },
+  "src/appdesk/__init__.py": {
+    "mtime": 1798314581.482343,
+    "seen": 1798314604.9442332,
+    "ast_hash": "4f54a44e96df4370f47122a6d6a494b6",
+    "semantic_hash": ""
+  },
+  "src/appdesk/__main__.py": {
+    "mtime": 1798314581.483716,
+    "seen": 1798314604.9442363,
+    "ast_hash": "a5bea53962572368afbb97b8ce70cd83",
+    "semantic_hash": ""
+  },
+  "src/appdesk/bootstrap.py": {
+    "mtime": 1798380544.729975,
+    "seen": 1798380545.8045082,
+    "ast_hash": "99916a508d9610f48063b01769d79766",
+    "semantic_hash": ""
+  },
+  "tests/test_startup.py": {
+    "mtime": 1798314581.491716,
+    "seen": 1798314604.944241,
+    "ast_hash": "34b219926294709845abf2d6f7686917",
+    "semantic_hash": ""
+  },
+  "tests/test_architecture.py": {
+    "mtime": 1798315741.3555875,
+    "seen": 1798315742.2355332,
+    "ast_hash": "dee1e4123315c923b4556ad58fb00d19",
+    "semantic_hash": ""
+  },
+  "src/appdesk/presentation/__init__.py": {
+    "mtime": 1798315812.26163,
+    "seen": 1798316610.5079906,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "src/appdesk/presentation/main_window.py": {
+    "mtime": 1798380470.1459863,
+    "seen": 1798380545.8045528,
+    "ast_hash": "83ef714db07cb7b7a2d3c4640a5a102b",
+    "semantic_hash": ""
+  },
+  "tests/test_gui.py": {
+    "mtime": 1798368478.799393,
+    "seen": 1798378650.1109333,
+    "ast_hash": "7fb008e1fe92eb47e0154daf163b8ff8",
+    "semantic_hash": ""
+  },
+  "src/appdesk/infrastructure/__init__.py": {
+    "mtime": 1798317929.8241613,
+    "seen": 1798317972.7728443,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "src/appdesk/infrastructure/persistence/__init__.py": {
+    "mtime": 1798317929.8241613,
+    "seen": 1798317972.7728455,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "src/appdesk/infrastructure/persistence/preferences.py": {
+    "mtime": 1798317929.843161,
+    "seen": 1798317972.7728467,
+    "ast_hash": "bf883cea270f298d5e241af888af8227",
+    "semantic_hash": ""
+  },
+  "src/appdesk/presentation/settings.py": {
+    "mtime": 1798321500.2716758,
+    "seen": 1798321684.8029916,
+    "ast_hash": "27d24f45ad5d95e810dfcd539dd7c390",
+    "semantic_hash": ""
+  },
+  "tests/test_preferences.py": {
+    "mtime": 1798317929.8591611,
+    "seen": 1798317972.772853,
+    "ast_hash": "1f6d49f19d6caa2fe4fffb68bda9d041",
+    "semantic_hash": ""
+  },
+  "src/appdesk/domain/__init__.py": {
+    "mtime": 1798318071.754073,
+    "seen": 1798318128.0192409,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "src/appdesk/domain/identity.py": {
+    "mtime": 1798318071.757073,
+    "seen": 1798318128.0192425,
+    "ast_hash": "f4d1a69374a21037981ad39bca10a223",
+    "semantic_hash": ""
+  },
+  "tests/test_identity.py": {
+    "mtime": 1798318071.759073,
+    "seen": 1798318128.019251,
+    "ast_hash": "76947eacfd51c5fc8c436378bada7cc1",
+    "semantic_hash": ""
+  },
+  "src/appdesk/domain/evidence.py": {
+    "mtime": 1798318199.2639937,
+    "seen": 1798318254.4833496,
+    "ast_hash": "ffd6b6850b904fb67a438a5512caf126",
+    "semantic_hash": ""
+  },
+  "src/appdesk/domain/software.py": {
+    "mtime": 1798363188.1152892,
+    "seen": 1798363431.1985152,
+    "ast_hash": "2ca80c0b8e7a3aaedb49c5b7698eca5f",
+    "semantic_hash": ""
+  },
+  "tests/test_inventory_models.py": {
+    "mtime": 1798318199.2699938,
+    "seen": 1798318254.4833617,
+    "ast_hash": "faf1f0fa8c296d2b5f4bb90b8ac3ea19",
+    "semantic_hash": ""
+  },
+  "src/appdesk/application/__init__.py": {
+    "mtime": 1798318340.744906,
+    "seen": 1798318360.7510633,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "src/appdesk/application/inventory.py": {
+    "mtime": 1798367770.285647,
+    "seen": 1798367884.036637,
+    "ast_hash": "3feec04b328d22f5b7ac73e644f276ac",
+    "semantic_hash": ""
+  },
+  "src/appdesk/application/ports/__init__.py": {
+    "mtime": 1798318340.744906,
+    "seen": 1798318360.751066,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "src/appdesk/application/ports/discovery.py": {
+    "mtime": 1798321067.4314651,
+    "seen": 1798321150.041867,
+    "ast_hash": "bb2618ffecdf68bca911e8f341ff15f5",
+    "semantic_hash": ""
+  },
+  "tests/contracts/__init__.py": {
+    "mtime": 1798318340.744906,
+    "seen": 1798318360.7510788,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "tests/contracts/test_inventory.py": {
+    "mtime": 1798320918.9313037,
+    "seen": 1798321150.0419464,
+    "ast_hash": "4c1e30cf41d3e3e13b098d6f032fa669",
+    "semantic_hash": ""
+  },
+  "src/appdesk/application/capabilities.py": {
+    "mtime": 1798321102.7188928,
+    "seen": 1798321150.041856,
+    "ast_hash": "7e8eab75080f918dd53c8bab43ab304d",
+    "semantic_hash": ""
+  },
+  "src/appdesk/domain/capabilities.py": {
+    "mtime": 1798318525.230791,
+    "seen": 1798318580.5091527,
+    "ast_hash": "b4a28039c50637fe3c87ddb0b15c3ca3",
+    "semantic_hash": ""
+  },
+  "src/appdesk/infrastructure/environment.py": {
+    "mtime": 1798320975.512436,
+    "seen": 1798321150.0418875,
+    "ast_hash": "3da100b2b0984dd4f7fe6710ee036e59",
+    "semantic_hash": ""
+  },
+  "tests/test_capabilities.py": {
+    "mtime": 1798321081.2912028,
+    "seen": 1798321150.0419528,
+    "ast_hash": "8319912cba9c0c4e92e4d8769f24fd7b",
+    "semantic_hash": ""
+  },
+  "src/appdesk/presentation/jobs.py": {
+    "mtime": 1798363984.176798,
+    "seen": 1798364222.851735,
+    "ast_hash": "e99921bb76ffc18da0bb7581a3123a2e",
+    "semantic_hash": ""
+  },
+  "tests/test_jobs.py": {
+    "mtime": 1798318687.8456903,
+    "seen": 1798318781.7004356,
+    "ast_hash": "8cf5408d7166a5460c8d6b4dd60137e5",
+    "semantic_hash": ""
+  },
+  "src/appdesk/presentation/installed/__init__.py": {
+    "mtime": 1798318945.8215299,
+    "seen": 1798318991.4423149,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "src/appdesk/presentation/installed/page.py": {
+    "mtime": 1798368442.7202923,
+    "seen": 1798378650.1108913,
+    "ast_hash": "63fd77d666d9902ddaa2da9924e1afdf",
+    "semantic_hash": ""
+  },
+  "src/appdesk/infrastructure/providers/__init__.py": {
+    "mtime": 1798319045.1464682,
+    "seen": 1798319110.9474783,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "src/appdesk/infrastructure/providers/debian/__init__.py": {
+    "mtime": 1798319045.1464682,
+    "seen": 1798319110.9474797,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "src/appdesk/infrastructure/providers/debian/dpkg_inventory.py": {
+    "mtime": 1798363702.4588492,
+    "seen": 1798363850.4662983,
+    "ast_hash": "cd222677cae2bad0daa684d827103606",
+    "semantic_hash": ""
+  },
+  "src/appdesk/infrastructure/providers/debian/probe.py": {
+    "mtime": 1798319079.7384467,
+    "seen": 1798319110.9474819,
+    "ast_hash": "848ed8447d5fc18f11981db840b8720c",
+    "semantic_hash": ""
+  },
+  "tests/test_dpkg_inventory.py": {
+    "mtime": 1798321837.6537328,
+    "seen": 1798321926.770472,
+    "ast_hash": "e134748e274bc0ebc0e86657fd5731a1",
+    "semantic_hash": ""
+  },
+  "src/appdesk/infrastructure/persistence/sqlite.py": {
+    "mtime": 1798380544.729894,
+    "seen": 1798380545.8045309,
+    "ast_hash": "d33290aeb3dea49edc06d24efa0c2a99",
+    "semantic_hash": ""
+  },
+  "tests/test_cache.py": {
+    "mtime": 1798321067.4316344,
+    "seen": 1798321150.0419505,
+    "ast_hash": "7766cbf9361b2e78d590febfeef7cf5a",
+    "semantic_hash": ""
+  },
+  "src/appdesk/infrastructure/persistence/projections.py": {
+    "mtime": 1798320941.6065714,
+    "seen": 1798321150.0419023,
+    "ast_hash": "b2d18be370e51f602441f5abc5f07aeb",
+    "semantic_hash": ""
+  },
+  "tests/test_projections.py": {
+    "mtime": 1798362410.2123234,
+    "seen": 1798362523.2460976,
+    "ast_hash": "bbfc566941c8500fe4703c2cebd105d9",
+    "semantic_hash": ""
+  },
+  "src/appdesk/infrastructure/persistence/migrations/cache/001_initial.sql": {
+    "mtime": 1798319349.2242792,
+    "seen": 1798319598.6843035,
+    "ast_hash": "d0d9a7d7b0f5c823a31f970cfb60f3f9",
+    "semantic_hash": ""
+  },
+  "src/appdesk/infrastructure/persistence/migrations/cache/002_inventory_indexes.sql": {
+    "mtime": 1798319349.2272792,
+    "seen": 1798319598.6843069,
+    "ast_hash": "7ef8a5104c2e2d61f81522a52e8174f9",
+    "semantic_hash": ""
+  },
+  "src/appdesk/infrastructure/persistence/migrations/cache/003_inventory_publication.sql": {
+    "mtime": 1798319523.8861706,
+    "seen": 1798319752.9360816,
+    "ast_hash": "b36bff59c913dbf7b838bfc7fecc7be7",
+    "semantic_hash": ""
+  },
+  "src/appdesk/infrastructure/providers/flatpak/__init__.py": {
+    "mtime": 1798319870.3829553,
+    "seen": 1798319944.7961006,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "src/appdesk/infrastructure/providers/flatpak/inventory.py": {
+    "mtime": 1798361400.8189654,
+    "seen": 1798361467.601699,
+    "ast_hash": "cc10a891bfdad1984476a43819d85c0c",
+    "semantic_hash": ""
+  },
+  "src/appdesk/infrastructure/providers/flatpak/probe.py": {
+    "mtime": 1798319870.3869553,
+    "seen": 1798319944.7961037,
+    "ast_hash": "149727889afa15b11269de88621ef629",
+    "semantic_hash": ""
+  },
+  "tests/test_flatpak_inventory.py": {
+    "mtime": 1798361400.8296173,
+    "seen": 1798361467.601728,
+    "ast_hash": "b185c89858189300771da406b4d27880",
+    "semantic_hash": ""
+  },
+  "src/appdesk/infrastructure/providers/snap/__init__.py": {
+    "mtime": 1798320014.001866,
+    "seen": 1798320102.521412,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "src/appdesk/infrastructure/providers/snap/client.py": {
+    "mtime": 1798320014.0048661,
+    "seen": 1798320102.521414,
+    "ast_hash": "756142ef350a9f3cd0c94aecd0873c2f",
+    "semantic_hash": ""
+  },
+  "src/appdesk/infrastructure/providers/snap/probe.py": {
+    "mtime": 1798320014.007866,
+    "seen": 1798320102.5214152,
+    "ast_hash": "f46da618d6a19700f1b512aec23fb0cd",
+    "semantic_hash": ""
+  },
+  "tests/test_snap_client.py": {
+    "mtime": 1798320071.477035,
+    "seen": 1798320102.5214376,
+    "ast_hash": "1a89f1e4bf9e661ca2f8fdef20e8aa48",
+    "semantic_hash": ""
+  },
+  "src/appdesk/infrastructure/providers/snap/inventory.py": {
+    "mtime": 1798361400.818919,
+    "seen": 1798361467.6017041,
+    "ast_hash": "64f33364f95a0b16554bc8258f96032f",
+    "semantic_hash": ""
+  },
+  "tests/test_snap_inventory.py": {
+    "mtime": 1798361400.8256173,
+    "seen": 1798361467.6017413,
+    "ast_hash": "d55be74147d7d45511f15350eb95bab9",
+    "semantic_hash": ""
+  },
+  "src/appdesk/application/sources.py": {
+    "mtime": 1798360451.9884665,
+    "seen": 1798360486.0243745,
+    "ast_hash": "9d7530fe0c11f4a9f91a609464991dc4",
+    "semantic_hash": ""
+  },
+  "src/appdesk/presentation/shared/__init__.py": {
+    "mtime": 1798321784.6197658,
+    "seen": 1798321926.7704659,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "src/appdesk/presentation/shared/filters.py": {
+    "mtime": 1798363215.406715,
+    "seen": 1798363431.1985464,
+    "ast_hash": "c16bd544040aab23fb4d4bb77e4ba995",
+    "semantic_hash": ""
+  },
+  "tests/test_inventory_filters.py": {
+    "mtime": 1798360451.9936872,
+    "seen": 1798360486.024416,
+    "ast_hash": "985e1f4b669a8e1294b498be5bfe4c6f",
+    "semantic_hash": ""
+  },
+  "tests/test_inventory_paging.py": {
+    "mtime": 1798360423.4457085,
+    "seen": 1798360486.024418,
+    "ast_hash": "305c4d34d0a62c5bae00f36f3823db7d",
+    "semantic_hash": ""
+  },
+  ".vscode/settings.json": {
+    "mtime": 1798322736.7485726,
+    "seen": 1798323001.027031,
+    "ast_hash": "f9e9dc72e3141edf08178d7a8ffabd86",
+    "semantic_hash": ""
+  },
+  "src/appdesk/application/details.py": {
+    "mtime": 1798367763.0275254,
+    "seen": 1798367884.0366316,
+    "ast_hash": "1c8b7cf1fd20a7a8bcd755a3c01578fb",
+    "semantic_hash": ""
+  },
+  "src/appdesk/infrastructure/providers/debian/details.py": {
+    "mtime": 1798361400.8188097,
+    "seen": 1798361467.6016934,
+    "ast_hash": "cb597a90b7247304f9cd5e4eee3b01ff",
+    "semantic_hash": ""
+  },
+  "src/appdesk/presentation/installed/details.py": {
+    "mtime": 1798367779.534922,
+    "seen": 1798367884.036702,
+    "ast_hash": "b6ef1e9fa713e44fc427d365cdb308a7",
+    "semantic_hash": ""
+  },
+  "tests/test_details.py": {
+    "mtime": 1798362781.0595047,
+    "seen": 1798362930.9797745,
+    "ast_hash": "bcab8b3f4221ec88bcb9c33c915ec576",
+    "semantic_hash": ""
+  },
+  "src/appdesk/infrastructure/providers/flatpak/permissions.py": {
+    "mtime": 1798361770.4572268,
+    "seen": 1798361820.387451,
+    "ast_hash": "4be1b734a388cb3db57fb9e205f53c4a",
+    "semantic_hash": ""
+  },
+  "tests/test_flatpak_permissions.py": {
+    "mtime": 1798361716.3182693,
+    "seen": 1798361820.3874722,
+    "ast_hash": "ee379a52a81f3137039f86393a06bb15",
+    "semantic_hash": ""
+  },
+  "packaging/debian/appdesk": {
+    "mtime": 1798362010.5171206,
+    "seen": 1798362523.246027,
+    "ast_hash": "96444d98342a3f499158ef2695947097",
+    "semantic_hash": ""
+  },
+  "packaging/debian/build.py": {
+    "mtime": 1798379251.0582287,
+    "seen": 1798379330.5568793,
+    "ast_hash": "d1bfe94fbd4627de4188e02a382a3a6a",
+    "semantic_hash": ""
+  },
+  "tests/scenarios/benchmark.py": {
+    "mtime": 1798362270.9277549,
+    "seen": 1798362523.246079,
+    "ast_hash": "d4b9a28dfd306cd342bfa3272aec16d6",
+    "semantic_hash": ""
+  },
+  "tests/scenarios/preview.py": {
+    "mtime": 1798363255.6338184,
+    "seen": 1798363431.19855,
+    "ast_hash": "0265bcbcc8d70f9fd409cd7ee960071a",
+    "semantic_hash": ""
+  },
+  "tests/scenarios/seed.py": {
+    "mtime": 1798362139.0612354,
+    "seen": 1798362523.246082,
+    "ast_hash": "6aa2c889ba6f0a05e82654a9cd039575",
+    "semantic_hash": ""
+  },
+  "tests/test_preview_package.py": {
+    "mtime": 1798379508.0713108,
+    "seen": 1798379635.2605908,
+    "ast_hash": "aef968b388aa9d3e7e678230f43f421f",
+    "semantic_hash": ""
+  },
+  "packaging/debian/README.md": {
+    "mtime": 1798362420.9987004,
+    "seen": 1798362523.2461138,
+    "ast_hash": "605b5e5f67250548fd52042c9a8827d8",
+    "semantic_hash": ""
+  },
+  "src/appdesk/infrastructure/providers/local/__init__.py": {
+    "mtime": 1798363188.1007586,
+    "seen": 1798363431.1985323,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "src/appdesk/infrastructure/providers/local/desktop_entries.py": {
+    "mtime": 1798363354.1809514,
+    "seen": 1798363431.1985333,
+    "ast_hash": "95dd10f99f9f9cdc29a4dac0f9d99ca5",
+    "semantic_hash": ""
+  },
+  "tests/test_desktop_entries.py": {
+    "mtime": 1798363354.1810098,
+    "seen": 1798363431.1985545,
+    "ast_hash": "88e72f195cac6be8036d1f35d382c077",
+    "semantic_hash": ""
+  },
+  "src/appdesk/application/ports/desktop.py": {
+    "mtime": 1798363984.1753328,
+    "seen": 1798364222.851662,
+    "ast_hash": "ad6bcdc937358d9c65186b73d6683525",
+    "semantic_hash": ""
+  },
+  "src/appdesk/infrastructure/linux/__init__.py": {
+    "mtime": 1798363702.4405892,
+    "seen": 1798363850.4662874,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "src/appdesk/infrastructure/linux/launcher.py": {
+    "mtime": 1798363984.175824,
+    "seen": 1798364222.8516848,
+    "ast_hash": "9778866ac331f98e9d6fc68b1735e86b",
+    "semantic_hash": ""
+  },
+  "tests/scenarios/launch.py": {
+    "mtime": 1798364160.0084589,
+    "seen": 1798364222.851749,
+    "ast_hash": "133838ad4b45868159ab492debb745e0",
+    "semantic_hash": ""
+  },
+  "tests/test_launcher.py": {
+    "mtime": 1798363796.321892,
+    "seen": 1798363850.4663339,
+    "ast_hash": "15f9a1afdbd06c93d50254815f8b289b",
+    "semantic_hash": ""
+  },
+  "src/appdesk/application/maintenance.py": {
+    "mtime": 1798363984.1484761,
+    "seen": 1798364222.8516564,
+    "ast_hash": "e5f5f2c334838793c910a56962a9467c",
+    "semantic_hash": ""
+  },
+  "src/appdesk/presentation/installed/launch.py": {
+    "mtime": 1798364021.5875826,
+    "seen": 1798364222.8517315,
+    "ast_hash": "0b8bcade26a1e00e5183ab5489849d7b",
+    "semantic_hash": ""
+  },
+  "tests/test_maintenance.py": {
+    "mtime": 1798364213.4770217,
+    "seen": 1798364222.8517773,
+    "ast_hash": "761fce6888d28160f21e1425c6f24b94",
+    "semantic_hash": ""
+  },
+  "src/appdesk/domain/matching.py": {
+    "mtime": 1798364582.8923328,
+    "seen": 1798364611.6396239,
+    "ast_hash": "d195694cdd89fb71668ccfc190839fd5",
+    "semantic_hash": ""
+  },
+  "tests/test_matching.py": {
+    "mtime": 1798364582.8923328,
+    "seen": 1798364611.6397161,
+    "ast_hash": "a6dfa796a8ac8f43402640240479606b",
+    "semantic_hash": ""
+  },
+  "src/appdesk/application/duplicates.py": {
+    "mtime": 1798378621.2233484,
+    "seen": 1798378650.1108017,
+    "ast_hash": "62a4ecdc4ee62a4c2d0dd896adac68b5",
+    "semantic_hash": ""
+  },
+  "tests/test_duplicates.py": {
+    "mtime": 1798378621.2239525,
+    "seen": 1798378650.1109266,
+    "ast_hash": "343c391701ea14ee568e045249f22214",
+    "semantic_hash": ""
+  },
+  "src/appdesk/presentation/installed/duplicates.py": {
+    "mtime": 1798368454.1089377,
+    "seen": 1798378650.1108878,
+    "ast_hash": "ce4e011adaff8b2baf811b3a5b7dfbb4",
+    "semantic_hash": ""
+  },
+  "src/appdesk/domain/accounting.py": {
+    "mtime": 1798365846.7834804,
+    "seen": 1798365903.7018187,
+    "ast_hash": "cdd6276e7921a7d38c1dcae2b3dd7e64",
+    "semantic_hash": ""
+  },
+  "tests/test_accounting.py": {
+    "mtime": 1798365866.594499,
+    "seen": 1798365903.7018852,
+    "ast_hash": "c2d6eb73e11a3e0802d31568decc073c",
+    "semantic_hash": ""
+  },
+  "src/appdesk/infrastructure/linux/storage.py": {
+    "mtime": 1798367744.1967955,
+    "seen": 1798367884.036667,
+    "ast_hash": "a1187c839e6f691b97ffed4ef0c0b188",
+    "semantic_hash": ""
+  },
+  "tests/test_storage.py": {
+    "mtime": 1798367162.2555707,
+    "seen": 1798367194.8987596,
+    "ast_hash": "3c71a939d3cf5a7150b1c1142edbdfbf",
+    "semantic_hash": ""
+  },
+  "src/appdesk/domain/ownership.py": {
+    "mtime": 1798367418.0235536,
+    "seen": 1798367488.7544534,
+    "ast_hash": "a9a38c89871bad04aaad6f6e0af17ffc",
+    "semantic_hash": ""
+  },
+  "src/appdesk/infrastructure/providers/flatpak/data.py": {
+    "mtime": 1798367442.1495519,
+    "seen": 1798367488.7544732,
+    "ast_hash": "dc57e73f477e959245d7fc6736399eb9",
+    "semantic_hash": ""
+  },
+  "tests/test_flatpak_data.py": {
+    "mtime": 1798367454.775551,
+    "seen": 1798367488.7545047,
+    "ast_hash": "48c6e7f22d82c017ec75301f3fd9bec7",
+    "semantic_hash": ""
+  },
+  "tests/test_ownership.py": {
+    "mtime": 1798367442.1465518,
+    "seen": 1798367488.7545156,
+    "ast_hash": "a69b3b80a3dadcf79046710ac1d47e45",
+    "semantic_hash": ""
+  },
+  "src/appdesk/application/storage.py": {
+    "mtime": 1798368172.749335,
+    "seen": 1798368331.4227543,
+    "ast_hash": "1692c8feefd7494cf506ef624594a18e",
+    "semantic_hash": ""
+  },
+  "tests/test_storage_join.py": {
+    "mtime": 1798367845.4222047,
+    "seen": 1798367884.036759,
+    "ast_hash": "b1233aa688fc953000816e03b07b3d1f",
+    "semantic_hash": ""
+  },
+  "src/appdesk/presentation/installed/storage.py": {
+    "mtime": 1798368270.2103195,
+    "seen": 1798368331.4227946,
+    "ast_hash": "2a499c3038710d816bcb3108f52b6dda",
+    "semantic_hash": ""
+  },
+  "tests/test_storage_report.py": {
+    "mtime": 1798368228.836121,
+    "seen": 1798368331.4228315,
+    "ast_hash": "8e8e9630856ea80fd52687074e43381d",
+    "semantic_hash": ""
+  },
+  "src/appdesk/application/ports/transactions.py": {
+    "mtime": 1798380924.8506124,
+    "seen": 1798380956.3737445,
+    "ast_hash": "6e963b185d55cd5e030ed1e982d29742",
+    "semantic_hash": ""
+  },
+  "src/appdesk/domain/operations.py": {
+    "mtime": 1798378830.4374375,
+    "seen": 1798378889.5665116,
+    "ast_hash": "f6e72a60b87741e8404eb1b494a60afc",
+    "semantic_hash": ""
+  },
+  "tests/contracts/test_transactions.py": {
+    "mtime": 1798378856.322441,
+    "seen": 1798378889.566552,
+    "ast_hash": "690a00c46534043da8bea94983fd985a",
+    "semantic_hash": ""
+  },
+  "src/appdesk/application/operations/__init__.py": {
+    "mtime": 1798378989.5014098,
+    "seen": 1798379038.2991343,
+    "ast_hash": "f643c74688b7aa716de0ccf3868603f0",
+    "semantic_hash": ""
+  },
+  "src/appdesk/application/operations/planning.py": {
+    "mtime": 1798378989.5054502,
+    "seen": 1798379038.2991357,
+    "ast_hash": "41c8e54079b863c7d57cc37957ad24e9",
+    "semantic_hash": ""
+  },
+  "src/appdesk/domain/protection.py": {
+    "mtime": 1798379008.878138,
+    "seen": 1798379038.29915,
+    "ast_hash": "5934b5cb4f487609f96eb2a73b23e536",
+    "semantic_hash": ""
+  },
+  "tests/test_protection.py": {
+    "mtime": 1798379008.8782773,
+    "seen": 1798379038.299218,
+    "ast_hash": "f3685cbbcfdc61e8744bbc95fb02437a",
+    "semantic_hash": ""
+  },
+  "tests/test_state.py": {
+    "mtime": 1798379508.0697572,
+    "seen": 1798379635.2607634,
+    "ast_hash": "f0ed15dd3fd4dd03dbc6973f9288bb4e",
+    "semantic_hash": ""
+  },
+  "src/appdesk/application/ports/persistence.py": {
+    "mtime": 1798380433.4054341,
+    "seen": 1798380545.8045042,
+    "ast_hash": "2d9e3eaf47471500ddc82261c98ccd86",
+    "semantic_hash": ""
+  },
+  "src/appdesk/infrastructure/persistence/journal.py": {
+    "mtime": 1798380433.4128551,
+    "seen": 1798380545.804524,
+    "ast_hash": "ff9d939f2a0f9d8dcada1a94b19fd4f8",
+    "semantic_hash": ""
+  },
+  "tests/test_journal.py": {
+    "mtime": 1798379602.4007401,
+    "seen": 1798379635.2604163,
+    "ast_hash": "9360903c99057275c4d0dd55950dae63",
+    "semantic_hash": ""
+  },
+  "src/appdesk/infrastructure/persistence/migrations/state/001_initial.sql": {
+    "mtime": 1798379251.043229,
+    "seen": 1798379643.6035433,
+    "ast_hash": "429e359ef73e54ee669372cdeed59eba",
+    "semantic_hash": ""
+  },
+  "src/appdesk/application/operations/reservations.py": {
+    "mtime": 1798379984.0457072,
+    "seen": 1798380044.526988,
+    "ast_hash": "b65f38eb258d59df130b4df0d2335193",
+    "semantic_hash": ""
+  },
+  "src/appdesk/infrastructure/linux/change_owner.py": {
+    "mtime": 1798379757.7621322,
+    "seen": 1798379758.9050193,
+    "ast_hash": "7b777b2a58bcbdafbca78620ea9519d8",
+    "semantic_hash": ""
+  },
+  "tests/test_reservations.py": {
+    "mtime": 1798379757.7622514,
+    "seen": 1798379758.906512,
+    "ast_hash": "66d9b383208995368e94da479c9398c3",
+    "semantic_hash": ""
+  },
+  "src/appdesk/infrastructure/persistence/migrations/state/002_journal.sql": {
+    "mtime": 1798379508.0722766,
+    "seen": 1798379797.8809056,
+    "ast_hash": "c15c5674b03f05c2f2fb181d841fb783",
+    "semantic_hash": ""
+  },
+  "src/appdesk/application/operations/coordinator.py": {
+    "mtime": 1798380924.8686018,
+    "seen": 1798380956.3737314,
+    "ast_hash": "34b9b673a40539415b7212b04a3f6346",
+    "semantic_hash": ""
+  },
+  "tests/test_coordinator.py": {
+    "mtime": 1798380964.2035494,
+    "seen": 1798380978.082512,
+    "ast_hash": "4be03e6763a60adc22dbc30bda7c13f5",
+    "semantic_hash": ""
+  },
+  "src/appdesk/application/operations/recovery.py": {
+    "mtime": 1798380284.103624,
+    "seen": 1798380286.5578089,
+    "ast_hash": "2e83fa94ae72829c7f81eddd782dc1bd",
+    "semantic_hash": ""
+  },
+  "tests/test_recovery.py": {
+    "mtime": 1798380924.8688006,
+    "seen": 1798380956.3738816,
+    "ast_hash": "c9cee60146b02ee5b55c237767fd918c",
+    "semantic_hash": ""
+  },
+  "src/appdesk/presentation/shared/activity.py": {
+    "mtime": 1798380544.730048,
+    "seen": 1798380545.8045554,
+    "ast_hash": "ddbbc16b84657e79f72d36eb883d6bee",
+    "semantic_hash": ""
+  },
+  "tests/test_activity.py": {
+    "mtime": 1798380561.705491,
+    "seen": 1798380562.8728626,
+    "ast_hash": "196ce89fcecc77b9e9536328afbf1ef4",
+    "semantic_hash": ""
+  },
+  "src/appdesk/presentation/shared/review_dialog.py": {
+    "mtime": 1798380777.869369,
+    "seen": 1798380778.9226565,
+    "ast_hash": "407ae2fdb197188521415c7ae3d87904",
+    "semantic_hash": ""
+  },
+  "tests/test_review_dialog.py": {
+    "mtime": 1798380777.8695493,
+    "seen": 1798380778.9226909,
+    "ast_hash": "cc9fc6b36875cc752087bae93d845db8",
+    "semantic_hash": ""
+  },
+  "src/appdesk/infrastructure/linux/authorization.py": {
+    "mtime": 1798380924.8526125,
+    "seen": 1798380956.3737698,
+    "ast_hash": "3b0195cf2a243b1b27a48b0b51352a4c",
+    "semantic_hash": ""
+  }
+}
